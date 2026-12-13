@@ -2,7 +2,7 @@
    Não: Groq (gpt-oss-120b → qwen3.8-27b → gpt-oss-20b), nghe: Groq Whisper, chấm phát âm: Gemini 4 Hydrogen. */
 (function () {
 'use strict';
-const VERSION = '2026-12-13g';
+const VERSION = '2026-12-13h';
 const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 const WHISPER_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 const GEMINI_MODEL = 'gemini-4-hydrogen';
