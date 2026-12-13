@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6eee4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="English with Lily">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<title>English with Lily</title>
+<style>
+:root{--bg:#f6eee4;--card:#fffaf4;--ink:#3b2f2a;--muted:#8a7a70;--pink:#e77f8f;--pink2:#fbe1e4;--green:#3f9b6b;--green2:#def3e6;--red:#d64545;--red2:#fde3e3;--line:#eadccd;--amber:#b7791f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,select,textarea{font:inherit;color:inherit}
+.app{max-width:560px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;position:relative}
+.screen{display:none;flex:1;min-height:0;flex-direction:column}
+.screen.on{display:flex}
+.scroll{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 16px 24px}
+header.bar{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;min-height:52px}
+header.bar h1{font-size:17px;margin:0;flex:1;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header.bar .sub{font-size:12px;color:var(--muted);font-weight:400;display:block}
+.ibtn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:20px;flex:none}
+.ibtn:active{background:var(--line)}
+.pill{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--pink2);color:#a2394b;white-space:nowrap}
+.pill.g{background:var(--green2);color:#24704a}
+
+/* Nhân vật */
+.stage{position:relative;margin:0 auto;aspect-ratio:1507/1790;overflow:hidden;border-radius:26px;box-shadow:0 8px 28px rgba(120,80,50,.18);background:#efe3d4;flex:none}
+.stage .face{position:absolute;inset:0;transform-origin:50% 100%;animation:breathe 4.6s ease-in-out infinite}
+.stage img{position:absolute;top:0;left:0;width:100%;height:auto;opacity:0;pointer-events:none;user-select:none;-webkit-user-select:none}
+.stage img.on{opacity:1}
+@keyframes breathe{0%,100%{transform:scale(1) translateY(0)}50%{transform:scale(1.012) translateY(-0.5%)}}
+.stage .tag{position:absolute;left:10px;bottom:10px;background:rgba(255,250,244,.85);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:4px 10px;border-radius:99px;font-size:13px}
+.stage .tag b{color:var(--pink)}
+.stage.talking .tag{box-shadow:0 0 0 3px rgba(231,127,143,.45)}
+.cap{margin:8px 14px 0;background:rgba(40,25,20,.78);display:none;color:#fff;border-radius:14px;padding:8px 11px;font-size:16px;line-height:1.35;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.cap.on{display:block;opacity:1}
+.cap .w.now{color:#ffd166;font-weight:700}
+.cap .vi{font-size:13px;opacity:.85;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ibtn.cc{width:auto;padding:0 8px;font-size:12px;font-weight:700;border:1px solid var(--line);height:30px;border-radius:9px}
+
+/* Trang chủ */
+.home-top{display:flex;gap:14px;align-items:center;padding:6px 0 14px}
+.home-top .stage{height:150px;border-radius:20px}
+.hello{font-size:20px;font-weight:700;margin:0 0 4px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin:0 0 12px}
+.big{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:0 0 12px}
+.big:active{transform:scale(.99)}
+.big .em{font-size:30px;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--pink2);flex:none}
+.big.test .em{background:var(--green2)}
+.big b{display:block;font-size:17px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:11px 16px;border-radius:14px;background:var(--pink);color:#fff;font-weight:600}
+.btn.alt{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.green{background:var(--green)}
+.btn.sm{padding:7px 12px;font-size:14px;border-radius:11px}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bar-prog{height:8px;border-radius:9px;background:var(--line);overflow:hidden}
+.bar-prog i{display:block;height:100%;background:var(--pink)}
+.notice{background:#fff3d6;border:1px solid #f1d9a0;border-radius:14px;padding:12px;margin:0 0 12px;font-size:14px}
+
+/* Danh sách chủ đề */
+.lv{margin:0 0 10px;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.lv>button{width:100%;display:flex;align-items:center;gap:10px;padding:14px;text-align:left}
+.lv>button .n{width:34px;height:34px;border-radius:11px;background:var(--pink2);display:grid;place-items:center;font-weight:700;color:#a2394b;flex:none}
+.lv>button .t{flex:1}
+.lv>button .t b{display:block}
+.lv .items{display:none;border-top:1px solid var(--line)}
+.lv.open .items{display:block}
+.tp{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);width:100%;text-align:left}
+.tp:last-child{border-bottom:0}
+.tp .st{width:22px;text-align:center;flex:none}
+.tp .tx{flex:1}
+.tp .tx small{display:block;color:var(--muted)}
+.tp .sc{font-size:12px;color:var(--green);font-weight:700}
+
+/* Màn trò chuyện */
+#talk .stagebox{padding:0 16px;display:flex;justify-content:center}
+#talk .stage{height:min(34dvh,360px);transition:height .25s}
+#talk.typing .stage{height:18dvh}
+.log{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 14px 8px}
+.msg{max-width:88%;margin:0 0 10px;padding:10px 13px;border-radius:18px;font-size:16px}
+.msg.her{background:var(--card);border:1px solid var(--line);border-top-left-radius:6px}
+.msg.her .vi{display:none;color:var(--muted);font-size:14px;margin-top:4px}
+.msg.her.showvi .vi{display:block}
+.msg.her .acts{display:flex;gap:4px;margin-top:6px}
+.msg.her .acts button{font-size:13px;padding:3px 8px;border-radius:9px;background:var(--bg)}
+.msg.me{margin-left:auto;background:var(--pink);color:#fff;border-top-right-radius:6px}
+.fb{margin:-4px 0 12px auto;max-width:92%;border-radius:14px;padding:10px 12px;font-size:14px;border:1px solid}
+.fb.good{background:var(--green2);border-color:#bfe3cc}
+.fb.fix{background:var(--red2);border-color:#f4c4c4}
+.fb .l{font-weight:700;font-size:13px;margin-bottom:2px}
+.fb .s{font-size:15px;margin:2px 0 6px}
+.fb ul{margin:4px 0 0;padding-left:18px}
+.fb .play{font-size:13px;padding:2px 8px;border-radius:8px;background:rgba(255,255,255,.7);margin-left:4px}
+.sys{text-align:center;color:var(--muted);font-size:13px;margin:6px 0 12px}
+.controls{padding:8px 14px calc(env(safe-area-inset-bottom) + 10px);display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);background:var(--bg)}
+.mic{flex:1;height:58px;border-radius:20px;background:var(--pink);color:#fff;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 6px 16px rgba(231,127,143,.35)}
+.mic.rec{background:var(--red);animation:pulse 1.2s infinite}
+.mic.busy{background:#b9a79b;box-shadow:none}
+.mic.her{background:#c98b95}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(214,69,69,.45)}50%{box-shadow:0 0 0 10px rgba(214,69,69,0)}}
+.level-meter{height:4px;border-radius:4px;background:rgba(255,255,255,.35);width:60px;overflow:hidden}
+.level-meter i{display:block;height:100%;width:0;background:#fff}
+.side{width:50px;height:50px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:22px;display:grid;place-items:center;flex:none}
+.typebox{display:none;padding:8px 14px 0;gap:8px}
+.typebox.on{display:flex}
+.typebox input{flex:1;padding:11px 12px;border-radius:14px;border:1px solid var(--line);background:#fff}
+
+/* Chấm phát âm */
+.score{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.score .c{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:18px;color:#fff;flex:none}
+.words{font-size:18px;line-height:1.9;margin:6px 0}
+.words span{padding:1px 3px;border-radius:6px;cursor:pointer}
+.words .ok{background:var(--green2)}
+.words .bad{background:var(--red2);color:var(--red);text-decoration:underline wavy rgba(214,69,69,.6)}
+.wtip{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:6px 0;font-size:14px}
+.fbt{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin:0 0 12px;font-size:14px}
+.fbt h4{margin:8px 0 2px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+
+/* Sheet: từ vựng */
+.sheet{position:absolute;inset:0;background:rgba(40,25,20,.35);display:none;align-items:flex-end;z-index:20}
+.sheet.on{display:flex}
+.sheet .in{background:var(--bg);width:100%;max-height:82dvh;border-radius:22px 22px 0 0;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+.sheet .hd{display:flex;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}
+.sheet .hd b{flex:1}
+.voc{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
+.voc .tx{flex:1}
+.voc .tx small{display:block;color:var(--muted)}
+.ipa{color:var(--amber);font-size:13px}
+.shadow-res{font-size:14px;margin:4px 0 0}
+
+/* Ngữ pháp */
+.gbtn{display:block;margin-top:6px;font-size:12px;padding:3px 8px;border-radius:9px;background:rgba(255,255,255,.25);color:#fff}
+.gsent{font-size:18px;font-weight:700;margin:0 0 4px}
+.gvi{color:var(--muted);margin:0 0 6px}
+.gh{margin:16px 0 6px;font-size:14px}
+.gcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:0 0 8px;font-size:14px}
+.gcard.bad{background:var(--red2);border-color:#f4c4c4}
+.gcard.good{background:var(--green2);border-color:#bfe3cc}
+.gchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.gchip{display:inline-flex;flex-direction:column;align-items:center;padding:6px 9px;border:2px solid;border-radius:12px;font-size:16px;font-weight:600}
+.gchip small{font-size:11px;font-weight:700;margin-top:2px}
+.gnote{font-size:14px;margin:0 0 4px}
+.gpattern{font-family:ui-monospace,Menlo,Consolas,monospace;background:#fff;border:1px dashed var(--line);border-radius:10px;padding:6px 9px;margin:4px 0;font-size:14px}
+.gex{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:0 0 6px;font-size:15px}
+.gwords{display:grid;gap:6px}
+.gw{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:7px 10px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.gw b{font-size:15px;cursor:pointer}
+.gpos{font-size:11px;padding:1px 7px;border-radius:99px;background:var(--pink2);color:#a2394b;white-space:nowrap}
+/* Cài đặt */
+label.f{display:block;margin:10px 0 4px;font-weight:600;font-size:14px}
+.f-in{width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:#fff}
+.kid{display:grid;grid-template-columns:1fr 84px 64px 32px;gap:6px;margin-bottom:6px}
+.kid input,.kid select{padding:9px 8px;border-radius:10px;border:1px solid var(--line);background:#fff;min-width:0}
+details.help{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:0 0 10px;font-size:14px}
+details.help summary{font-weight:600;cursor:pointer}
+.toast{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);background:#3b2f2a;color:#fff;padding:9px 14px;border-radius:12px;font-size:14px;z-index:40;max-width:90%;text-align:center;display:none}
+.toast.on{display:block}
+.spin{width:18px;height:18px;border:3px solid rgba(255,255,255,.5);border-top-color:#fff;border-radius:50%;animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- TRANG CHỦ -->
+  <section class="screen on" id="home">
+    <header class="bar"><h1>English with Lily</h1><button class="ibtn" data-go="settings" aria-label="Cài đặt">⚙️</button></header>
+    <div class="scroll">
+      <div class="home-top">
+        <div class="stage" data-stage></div>
+        <div>
+          <p class="hello" id="hello">Hi!</p>
+          <div class="muted small" id="helloSub">Mình là bạn nói tiếng Anh của bạn.</div>
+        </div>
+      </div>
+      <div id="setupNotice"></div>
+      <div class="card" id="nextCard"></div>
+      <button class="big" data-go="topics" data-mode="practice"><span class="em">💬</span><span><b>Luyện nói</b><span class="muted small">Trò chuyện theo chủ đề, được sửa ngữ pháp và cách nói tự nhiên</span></span></button>
+      <button class="big test" data-go="topics" data-mode="test"><span class="em">🎯</span><span><b>Kiểm tra</b><span class="muted small">Khi đã tự tin: trả lời 5 câu, chấm phát âm từng từ, trọng âm, ngữ điệu</span></span></button>
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><b>Tiến độ</b><span class="small muted" id="progTxt"></span></div>
+        <div class="bar-prog" style="margin-top:8px"><i id="progBar" style="width:0"></i></div>
+        <div class="small muted" style="margin-top:8px" id="geminiLeftHome"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHỦ ĐỀ -->
+  <section class="screen" id="topics">
+    <header class="bar"><button class="ibtn" data-go="home">←</button><h1 id="topicsTitle">Chọn chủ đề</h1></header>
+    <div class="scroll" id="topicList"></div>
+  </section>
+
+  <!-- TRÒ CHUYỆN / KIỂM TRA -->
+  <section class="screen" id="talk">
+    <header class="bar"><button class="ibtn" id="talkBack">←</button><h1 id="talkTitle"></h1><span class="pill" id="talkPill"></span><button class="ibtn cc" id="btnCC" aria-label="Phụ đề">CC</button></header>
+    <div class="stagebox"><div class="stage" data-stage id="talkStage"></div></div>
+    <div class="cap" id="cap"></div>
+    <div class="log" id="log"></div>
+    <div class="typebox" id="typebox"><input id="typeIn" placeholder="Gõ câu tiếng Anh…" enterkeyhint="send" autocomplete="off"><button class="btn sm" id="typeSend">Gửi</button></div>
+    <div class="controls">
+      <button class="side" id="btnType" aria-label="Gõ chữ">⌨️</button>
+      <button class="mic" id="mic"><span id="micIcon">🎤</span><span id="micTxt">Bấm để nói</span></button>
+      <button class="side" id="btnVocab" aria-label="Từ vựng">📖</button>
+    </div>
+    <div class="sheet" id="vocabSheet"><div class="in">
+      <div class="hd"><b>Từ vựng và mẫu câu</b><button class="ibtn" id="vocabClose">✕</button></div>
+      <div class="scroll" id="vocabBody" style="padding-top:8px"></div>
+    </div></div>
+    <div class="sheet" id="gramSheet" style="z-index:21"><div class="in" style="max-height:90dvh">
+      <div class="hd"><b>📐 Phân tích ngữ pháp</b><button class="ibtn" id="gramClose">✕</button></div>
+      <div class="scroll" id="gramBody" style="padding-top:10px"></div>
+    </div></div>
+  </section>
+
+  <!-- CÀI ĐẶT -->
+  <section class="screen" id="settings">
+    <header class="bar"><button class="ibtn" data-go="home">←</button><h1>Cài đặt</h1></header>
+    <div class="scroll">
+      <div class="card">
+        <b>Key AI</b> <span class="small muted">(chỉ lưu trên máy này)</span>
+        <label class="f" for="sGroq">Key Groq — bộ não trò chuyện + nghe giọng</label>
+        <input class="f-in" id="sGroq" type="password" placeholder="gsk_..." autocomplete="off">
+        <label class="f" for="sGemini">Key Gemini — chấm phát âm (mục Kiểm tra)</label>
+        <input class="f-in" id="sGemini" type="password" placeholder="AIza..." autocomplete="off">
+        <div class="row" style="margin-top:10px"><button class="btn sm alt" id="testKeys">Kiểm tra key</button><span class="small" id="keyStatus"></span></div>
+      </div>
+      <div class="card">
+        <b>Nhân vật và giọng nói</b>
+        <label class="f" for="sChar">Tên nhân vật</label>
+        <input class="f-in" id="sChar" placeholder="Lily">
+        <label class="f" for="sVoice">Giọng</label>
+        <select class="f-in" id="sVoice"></select>
+        <label class="f" for="sPitch">Tông giọng: <span id="pitchV"></span></label>
+        <input type="range" id="sPitch" min="0.8" max="1.6" step="0.05" style="width:100%">
+        <label class="f" for="sRate">Tốc độ: <span id="rateV"></span></label>
+        <input type="range" id="sRate" min="0.7" max="1.3" step="0.05" style="width:100%">
+        <div class="row" style="margin-top:8px"><button class="btn sm" id="voiceTest">▶ Nghe thử</button></div>
+        <details class="help" style="margin-top:12px"><summary>Tải giọng dễ thương cho iPhone</summary>
+          <p>Cài đặt → Trợ năng → Nội dung được nói → Giọng nói → Tiếng Anh. Tải bản <b>Premium</b> hoặc <b>Nâng cao</b> của <b>Zoe</b>, <b>Nicky</b> hoặc <b>Ava</b>. Sau đó tắt hẳn app rồi mở lại, giọng mới sẽ hiện trong danh sách trên.</p>
+          <p>Không thấy mục đó: mở Cài đặt, kéo xuống để hiện ô tìm kiếm, gõ "Nội dung được nói".</p></details>
+      </div>
+      <div class="card">
+        <b>Về bạn và gia đình</b> <span class="small muted">(để nhân vật nói chuyện đúng về cuộc sống của bạn)</span>
+        <label class="f" for="sName">Tên bạn</label>
+        <input class="f-in" id="sName" placeholder="Tên để nhân vật gọi">
+        <label class="f" for="sRole">Bạn là</label>
+        <select class="f-in" id="sRole"><option value="father">Bố</option><option value="mother">Mẹ</option></select>
+        <label class="f">Các con (tên, trai/gái, tuổi hiện tại)</label>
+        <div id="kids"></div>
+        <button class="btn sm alt" id="addKid">+ Thêm con</button>
+        <label class="f" for="sAbout">Vài điều về bạn (nghề, nơi sống…)</label>
+        <textarea class="f-in" id="sAbout" rows="2" placeholder="Ví dụ: sống ở TP.HCM, làm kinh doanh"></textarea>
+      </div>
+      <div class="card">
+        <b>Micro</b>
+        <label class="row small" style="margin-top:8px"><input type="checkbox" id="sKeepMic"> Giữ micro mở suốt buổi học (ít hỏi quyền hơn; nếu giọng nhân vật bị nhỏ thì tắt mục này)</label>
+        <details class="help" style="margin-top:10px"><summary>iPhone cứ hỏi quyền micro?</summary>
+          <p>Cài đặt → Safari → Micrô → chọn <b>Cho phép</b>. Nên mở app từ biểu tượng ngoài màn hình chính.</p></details>
+      </div>
+      <div class="card">
+        <b>Sao lưu tiến độ</b>
+        <p class="small muted">Lưu tiến độ, lịch sử chủ đề, từ vựng đã tải. Không lưu key.</p>
+        <div class="row"><button class="btn sm alt" id="exportBtn">⬇ Xuất file</button><label class="btn sm alt">⬆ Nhập file<input type="file" id="importIn" accept=".json,application/json" hidden></label></div>
+      </div>
+      <details class="help"><summary>Cài app ra màn hình chính iPhone</summary>
+        <p>Mở link bằng <b>Safari</b> → bấm nút Chia sẻ (ô vuông có mũi tên) → <b>Thêm vào Màn hình chính</b>. App sẽ mở toàn màn hình và iPhone không tự xóa dữ liệu học.</p></details>
+      <details class="help"><summary>Hạn mức miễn phí</summary>
+        <p>Groq: mỗi bộ não khoảng 200.000 token/ngày (~100 lượt nói). App tự chuyển não khi hết. Nghe giọng: ~8 giờ/ngày.<br>Gemini chấm phát âm: 20 câu/ngày, làm mới khoảng 14–15 giờ chiều giờ Việt Nam.</p></details>
+      <p class="small muted" style="text-align:center">Phiên bản <span id="verTxt"></span></p>
+    </div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+</div>
+<script src="topics.js?v=20261213d"></script>
+<script src="app.js?v=20261213d"></script>
+</body>
+</html>
