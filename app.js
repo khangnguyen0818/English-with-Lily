@@ -2,7 +2,7 @@
    Não: Groq (gpt-oss-120b → qwen3.8-27b → gpt-oss-20b), nghe: Groq Whisper, chấm phát âm: Gemini 4 Hydrogen. */
 (function () {
 'use strict';
-const VERSION = '2026-12-13e';
+const VERSION = '2026-12-13f';
 const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 const WHISPER_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 const GEMINI_MODEL = 'gemini-4-hydrogen';
@@ -325,7 +325,8 @@ function practiceSystem(t) {
     '\nFor every learner message: check grammar, word choice and naturalness. If a word looks mis-heard, guess the intended word and say in notes_vi that the pronunciation of that word may be unclear.' +
     '\nAlways reply with ONLY a JSON object:\n{"feedback":{"status":"good" or "fix","severity":"minor" or "major","corrected":"the learner sentence corrected (empty if good)","natural":"how a native speaker would naturally say it","notes_vi":["ngắn gọn bằng tiếng Việt: lỗi gì, vì sao, cách đúng"],"teach":"what you SAY out loud to correct them, like a kind teacher, in very simple spoken English, 1-2 short sentences, e.g. Almost! We say woke up, not waked up. Wake is an irregular verb.","teach_vi":"Vietnamese translation of teach"},"reply":"your next line in English","reply_vi":"Vietnamese translation of reply","hints":[{"en":"a short natural sample answer the learner could say to YOUR reply, at their level","vi":"nghĩa tiếng Việt"},{"en":"another different sample answer","vi":"nghĩa tiếng Việt"}],"mood":"smile" or "neutral"}' +
     '\nseverity "major" = a real mistake worth repeating (wrong tense, wrong verb form, wrong word, missing verb, meaning unclear). "minor" = small slip, the meaning is still clear (article, small preposition, plural s, just less natural). If status is "good", teach is a short praise like "Great sentence!" or empty.' +
-    '\nIf the learner answers in Vietnamese, put the English version in "natural" and gently ask them to try in English. For the message START, set "feedback" to null and open the topic with a short greeting and your first question (still give hints).';
+    '\nIf the learner answers in Vietnamese, put the English version in "natural" and gently ask them to try in English. For the message START, set "feedback" to null and open the topic with a short greeting and your first question (still give hints).' +
+    '\nIf the learner message is CONTINUE, the learner does not want to answer now: set feedback to null and keep the conversation going yourself. Share a short story or fact about yourself related to the topic, or answer your own last question as an example, then ask a NEW, easier question. Do not repeat earlier lines.';
 }
 
 /* ---------- Điều hướng ---------- */
@@ -447,6 +448,7 @@ function setMic() {
   else if (cur.test && cur.test.finished) { icon = '✅'; txt = 'Đã xong bài kiểm tra'; }
   else if (cur.retry) { m.classList.add('again'); icon = '🔁'; txt = 'Bấm để nói lại câu đúng'; }
   else if (cur.test && cur.test.waitNext) { icon = '➡️'; txt = cur.test.i + 1 >= cur.test.qs.length ? 'Xem kết quả' : 'Câu tiếp theo'; }
+  const q = $('#quick'); if (q) q.classList.toggle('on', !!(cur.t && !cur.test && !cur.retry && !cur.busy && recState !== 'rec' && cur.msgs.length > 1));
   $('#micIcon').innerHTML = '';
   if (cur.busy && recState !== 'rec') $('#micIcon').appendChild(el('span', 'spin')); else $('#micIcon').textContent = icon;
   $('#micTxt').innerHTML = '';
@@ -595,6 +597,20 @@ async function listen(auto) {
   if (!text) { setMic(); return toast('Mình chưa nghe rõ, bạn nói lại nhé.'); }
   userSaid(text);
 }
+async function lilyMore() {
+  if (cur.busy || cur.test || !cur.t) return;
+  unlockAudio(); stopSpeak(); if (recState === 'rec' && stopRec) stopRec();
+  cur.retry = null; cur.busy = true; setMic();
+  try {
+    const hist = cur.msgs.slice(0, 1).concat(cur.msgs.slice(1).slice(-10));
+    const j = await groqChat([...hist, { role: 'user', content: 'CONTINUE' }], 600);
+    cur.msgs.push({ role: 'user', content: 'CONTINUE' }, { role: 'assistant', content: JSON.stringify({ reply: j.reply }) });
+    cur.busy = false; setHints(j.hints);
+    if (j.mood === 'smile') Avatar.smile(2200);
+    addHer(j.reply, j.reply_vi); setMic(); speak(j.reply, { vi: j.reply_vi });
+  } catch (e) { cur.busy = false; addSys(errMsg(e)); setMic(); }
+}
+$('#btnMore').onclick = lilyMore;
 $('#btnHint').onclick = () => { unlockAudio(); if (recState === 'rec' && stopRec) stopRec(); showHint(false); };
 $('#btnType').onclick = () => { $('#typebox').classList.toggle('on'); $('#talk').classList.toggle('typing', $('#typebox').classList.contains('on')); if ($('#typebox').classList.contains('on')) $('#typeIn').focus(); };
 const sendTyped = () => { const v = $('#typeIn').value.trim(); if (!v || cur.busy) return; $('#typeIn').value = ''; if (cur.test) return toast('Phần kiểm tra cần nói bằng giọng để chấm phát âm.'); stopSpeak(); userSaid(v); };

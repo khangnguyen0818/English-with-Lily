@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="English with Lily">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="apple-touch-icon" href="icon-180.png?v=lily2">
+<link rel="icon" type="image/png" href="icon-180.png?v=lily2">
 <title>English with Lily</title>
 <style>
 :root{--bg:#f6eee4;--card:#fffaf4;--ink:#3b2f2a;--muted:#8a7a70;--pink:#e77f8f;--pink2:#fbe1e4;--green:#3f9b6b;--green2:#def3e6;--red:#d64545;--red2:#fde3e3;--line:#eadccd;--amber:#b7791f}
@@ -83,9 +83,12 @@ header.bar .sub{font-size:12px;color:var(--muted);font-weight:400;display:block}
 .tp .sc{font-size:12px;color:var(--green);font-weight:700}
 
 /* Màn trò chuyện */
-#talk .stagebox{padding:0 16px;display:flex;justify-content:center}
-#talk .stage{height:min(34dvh,360px);transition:height .25s}
-#talk.typing .stage{height:18dvh}
+#talk .stagebox{padding:0 12px;display:flex;justify-content:center}
+#talk .stage{height:min(48dvh,calc((100vw - 24px) * 1790 / 1507),600px);transition:height .25s}
+#talk.typing .stage{height:20dvh}
+.quick{display:none;justify-content:center;padding:0 14px 6px;background:var(--bg)}
+.quick.on{display:flex}
+.quick button{padding:7px 16px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-weight:700;font-size:14px;color:var(--ink,#4a3a33)}
 .log{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 14px 8px}
 .msg{max-width:88%;margin:0 0 10px;padding:10px 13px;border-radius:18px;font-size:16px}
 .msg.her{background:var(--card);border:1px solid var(--line);border-top-left-radius:6px}
@@ -216,6 +219,7 @@ details.help summary{font-weight:600;cursor:pointer}
     <div class="cap" id="cap"></div>
     <div class="log" id="log"></div>
     <div class="typebox" id="typebox"><input id="typeIn" placeholder="Gõ câu tiếng Anh…" enterkeyhint="send" autocomplete="off"><button class="btn sm" id="typeSend">Gửi</button></div>
+    <div class="quick" id="quick"><button id="btnMore">▶ Lily nói tiếp</button></div>
     <div class="controls">
       <button class="side" id="btnType" aria-label="Gõ chữ">⌨️</button>
       <button class="mic" id="mic"><span id="micIcon">🎤</span><span id="micTxt">Bấm để nói</span></button>
@@ -292,7 +296,7 @@ details.help summary{font-weight:600;cursor:pointer}
 
   <div class="toast" id="toast"></div>
 </div>
-<script src="topics.js?v=20261213e"></script>
-<script src="app.js?v=20261213e"></script>
+<script src="topics.js?v=20261213f"></script>
+<script src="app.js?v=20261213f"></script>
 </body>
 </html>
