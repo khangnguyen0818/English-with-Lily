@@ -2,7 +2,7 @@
    Não: Groq (gpt-oss-120b → qwen3.8-27b → gpt-oss-20b), nghe: Groq Whisper, chấm phát âm: Gemini 4 Hydrogen. */
 (function () {
 'use strict';
-const VERSION = '2026-12-13d';
+const VERSION = '2026-12-13e';
 const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 const WHISPER_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 const GEMINI_MODEL = 'gemini-4-hydrogen';
@@ -323,8 +323,9 @@ function persona(t) {
 function practiceSystem(t) {
   return persona(t) + '\n\nThe learner\'s messages come from speech recognition, so odd or wrong words may be pronunciation problems.' +
     '\nFor every learner message: check grammar, word choice and naturalness. If a word looks mis-heard, guess the intended word and say in notes_vi that the pronunciation of that word may be unclear.' +
-    '\nAlways reply with ONLY a JSON object:\n{"feedback":{"status":"good" or "fix","corrected":"the learner sentence corrected (empty if good)","natural":"how a native speaker would naturally say it","notes_vi":["ngắn gọn bằng tiếng Việt: lỗi gì, vì sao, cách đúng"]},"reply":"your next line in English","reply_vi":"Vietnamese translation of reply","mood":"smile" or "neutral"}' +
-    '\nIf the learner answers in Vietnamese, put the English version in "natural" and gently ask them to try in English. For the message START, set "feedback" to null and open the topic with a short greeting and your first question.';
+    '\nAlways reply with ONLY a JSON object:\n{"feedback":{"status":"good" or "fix","severity":"minor" or "major","corrected":"the learner sentence corrected (empty if good)","natural":"how a native speaker would naturally say it","notes_vi":["ngắn gọn bằng tiếng Việt: lỗi gì, vì sao, cách đúng"],"teach":"what you SAY out loud to correct them, like a kind teacher, in very simple spoken English, 1-2 short sentences, e.g. Almost! We say woke up, not waked up. Wake is an irregular verb.","teach_vi":"Vietnamese translation of teach"},"reply":"your next line in English","reply_vi":"Vietnamese translation of reply","hints":[{"en":"a short natural sample answer the learner could say to YOUR reply, at their level","vi":"nghĩa tiếng Việt"},{"en":"another different sample answer","vi":"nghĩa tiếng Việt"}],"mood":"smile" or "neutral"}' +
+    '\nseverity "major" = a real mistake worth repeating (wrong tense, wrong verb form, wrong word, missing verb, meaning unclear). "minor" = small slip, the meaning is still clear (article, small preposition, plural s, just less natural). If status is "good", teach is a short praise like "Great sentence!" or empty.' +
+    '\nIf the learner answers in Vietnamese, put the English version in "natural" and gently ask them to try in English. For the message START, set "feedback" to null and open the topic with a short greeting and your first question (still give hints).';
 }
 
 /* ---------- Điều hướng ---------- */
@@ -444,6 +445,7 @@ function setMic() {
   else if (cur.busy) { m.classList.add('busy'); icon = ''; txt = 'Đang xử lý…'; }
   else if (speaking) { m.classList.add('her'); icon = '🔇'; txt = 'Bấm để ngắt và nói'; }
   else if (cur.test && cur.test.finished) { icon = '✅'; txt = 'Đã xong bài kiểm tra'; }
+  else if (cur.retry) { m.classList.add('again'); icon = '🔁'; txt = 'Bấm để nói lại câu đúng'; }
   else if (cur.test && cur.test.waitNext) { icon = '➡️'; txt = cur.test.i + 1 >= cur.test.qs.length ? 'Xem kết quả' : 'Câu tiếp theo'; }
   $('#micIcon').innerHTML = '';
   if (cur.busy && recState !== 'rec') $('#micIcon').appendChild(el('span', 'spin')); else $('#micIcon').textContent = icon;
@@ -462,7 +464,7 @@ function unlockAudio() {
 async function openTopic(id) {
   unlockAudio();
   const t = topicById(id); if (!t) return;
-  cur.t = t; cur.lv = t.lv; cur.msgs = []; cur.busy = false; cur.test = null;
+  cur.t = t; cur.lv = t.lv; cur.msgs = []; cur.busy = false; cur.test = null; cur.retry = null; cur.hints = null; cur.hintShown = false;
   $$('.screen').forEach(s => s.classList.toggle('on', s.id === 'talk'));
   $('#talkTitle').innerHTML = ''; $('#talkTitle').append(document.createTextNode(t.vi)); $('#talkTitle').appendChild(el('span', 'sub', 'Cấp ' + t.lv + ' · ' + t.en));
   $('#talkPill').textContent = mode === 'test' ? '🎯 Kiểm tra' : '💬 Luyện';
@@ -479,12 +481,61 @@ async function openTopic(id) {
     cur.msgs = [{ role: 'system', content: sys }];
     const j = await groqChat([...cur.msgs, { role: 'user', content: 'START' }], 500);
     cur.msgs.push({ role: 'user', content: 'START' }, { role: 'assistant', content: JSON.stringify({ reply: j.reply }) });
-    cur.busy = false; addHer(j.reply, j.reply_vi); setMic(); speak(j.reply, { vi: j.reply_vi });
+    cur.busy = false; setHints(j.hints); addHer(j.reply, j.reply_vi); setMic(); speak(j.reply, { vi: j.reply_vi });
   } catch (e) { cur.busy = false; addSys(errMsg(e)); setMic(); }
+}
+
+/* Gợi ý câu nói */
+function setHints(h) { cur.hints = Array.isArray(h) ? h.filter(x => x && x.en).slice(0, 3) : null; cur.hintShown = false; }
+function showHint(auto) {
+  if (cur.test) return toast('Phần kiểm tra không có gợi ý — cố lên nhé!');
+  if (cur.retry) { addSys('Bạn nói lại câu này nhé:'); const c = el('div', 'hintcard'); c.appendChild(hintRow({ en: cur.retry.target, vi: '' })); log().appendChild(c); scrollLog(); return speak('Say: ' + cur.retry.target, { slow: true }); }
+  const h = cur.hints;
+  if (!h || !h.length) return toast(cur.busy ? 'Đợi Lily chút nhé…' : 'Chưa có gợi ý cho câu này.');
+  if (!cur.hintShown) {
+    const c = el('div', 'hintcard'); c.appendChild(el('div', 'l', auto ? '💡 Bí à? Bạn có thể nói:' : '💡 Bạn có thể nói:'));
+    h.forEach(x => c.appendChild(hintRow(x)));
+    c.appendChild(el('div', 'small muted', 'Bấm 🔊 để nghe, rồi bấm micro nói theo ý mình.'));
+    log().appendChild(c); scrollLog(); cur.hintShown = true;
+  }
+  speak((auto ? "Don't worry. " : '') + 'You can say: ' + h[0].en, { slow: true, vi: 'Bạn có thể nói: ' + (h[0].vi || '') });
+}
+function hintRow(x) {
+  const r = el('div', 'hrow'); const tx = el('div'); tx.appendChild(el('div', 'en', x.en)); if (x.vi) tx.appendChild(el('small', 'muted', x.vi));
+  const p = el('button', 'play', '🔊'); p.onclick = () => speak(x.en, { slow: true, vi: x.vi }); r.append(tx, p); return r;
+}
+function wordsOf(s) { return String(s).toLowerCase().replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(Boolean); }
+function closeEnough(target, said) { const a = wordsOf(target), b = new Set(wordsOf(said)); if (!a.length) return true; return a.filter(w => b.has(w)).length / a.length >= 0.8; }
+
+/* Nói lại câu đã sửa */
+async function retrySaid(text) {
+  const r = cur.retry; addMe(text); const tg = r.target.replace(/[.!?]+\s*$/, '');
+  const j = r.j;
+  const goOn = (pre, vi) => { cur.retry = null; setHints(j.hints); addHer(j.reply, j.reply_vi); setMic(); speak(pre + ' ' + j.reply, { vi: (vi ? vi + ' ' : '') + (j.reply_vi || '') }); };
+  if (closeEnough(r.target, text)) {
+    Math.random() < 0.5 ? Avatar.laugh(2000) : Avatar.smile(2200);
+    addSys('✓ Đúng rồi!');
+    return goOn(['Perfect!', 'Yes, that is right!', 'Great job!', 'Much better!'][Math.floor(Math.random() * 4)], 'Đúng rồi!');
+  }
+  r.tries++;
+  if (r.tries < 2) {
+    addSys('Gần đúng rồi, thử thêm lần nữa nhé.');
+    await speak('Almost. Listen: ' + tg + '. Try again.', { slow: true, vi: 'Gần đúng rồi. Nghe này: … Thử lại nhé.' });
+    return autoListen();
+  }
+  addSys('Không sao, mình học tiếp nhé. Câu đúng là: ' + r.target);
+  await speak('Good try! It is: ' + tg + '.', { slow: true, vi: 'Cố gắng tốt lắm! Câu đúng là: ' + r.target });
+  goOn("Let's go on.", 'Mình tiếp tục nhé.');
+}
+function autoListen() {
+  if (!$('#talk').classList.contains('on') || recState === 'rec' || cur.busy || speaking) return;
+  if ($('#typebox').classList.contains('on')) return;
+  listen(true);
 }
 
 async function userSaid(text) {
   if (!text) return;
+  if (cur.retry) return retrySaid(text);
   addMe(text);
   cur.busy = true; setMic();
   try {
@@ -495,10 +546,24 @@ async function userSaid(text) {
     addFeedback(j.feedback);
     const good = j.feedback && j.feedback.status === 'good';
     if (good && Math.random() < 0.35) Avatar.laugh(2000); else if (good || j.mood === 'smile') Avatar.smile(2200);
+    const f = j.feedback || {};
+    const teach = String(f.teach || '').trim();
+    if (f.status === 'fix' && f.corrected && f.severity !== 'minor') {
+      // Lỗi đáng sửa: Lily giảng rồi chờ bạn nói lại, sau đó mới trò chuyện tiếp
+      cur.retry = { target: f.corrected, j, tries: 0 };
+      const said = (teach || 'We say: ' + f.corrected + '.') + ' Can you say it again?';
+      const m = addHer(said, (f.teach_vi || '') + ' Bạn nói lại nhé?'); m.classList.add('teach');
+      setMic();
+      await speak(said, { vi: (f.teach_vi || '') + ' Bạn nói lại nhé?' });
+      if (cur.retry) autoListen();
+      return;
+    }
+    setHints(j.hints);
+    let say = j.reply, sayVi = j.reply_vi || '';
+    if (f.status === 'fix' && f.corrected) { say = (teach || 'We say: ' + f.corrected + '.') + ' ' + j.reply; sayVi = (f.teach_vi ? f.teach_vi + ' ' : '') + sayVi; }
+    else if (f.status === 'good' && teach && Math.random() < 0.5) say = teach + ' ' + j.reply;
     addHer(j.reply, j.reply_vi); setMic();
-    let say = j.reply;
-    if (j.feedback && j.feedback.status === 'fix' && j.feedback.corrected) say = 'We say: ' + j.feedback.corrected + ' ... ' + j.reply;
-    speak(say, { vi: j.reply_vi });
+    speak(say, { vi: sayVi });
   } catch (e) { cur.busy = false; addSys(errMsg(e)); setMic(); }
 }
 
@@ -510,11 +575,18 @@ $('#mic').addEventListener('click', async () => {
   if (!S.groqKey) return toast('Chưa có key Groq — vào ⚙️ Cài đặt.');
   if (cur.test && cur.test.waitNext) return nextQuestion();
   if (cur.test && cur.test.finished) return;
+  listen(false);
+});
+async function listen(auto) {
   recState = 'rec'; setMic();
   let r;
-  try { r = await record(); } catch (e) { recState = 'idle'; setMic(); return addSys(errMsg(e)); }
+  try { r = await record(); } catch (e) { recState = 'idle'; setMic(); if (auto) return; return addSys(errMsg(e)); }
   recState = 'idle';
-  if (!r.heard || r.blob.size < 1500) { setMic(); return toast('Mình chưa nghe thấy gì. Bấm và nói to hơn chút nhé.'); }
+  if (!r.heard || r.blob.size < 1500) {
+    setMic();
+    if (!cur.test && !auto) return showHint(true);
+    return toast(auto ? 'Bấm micro khi bạn sẵn sàng nói nhé.' : 'Mình chưa nghe thấy gì. Bấm và nói to hơn chút nhé.');
+  }
   if (cur.test) return testAnswer(r.blob);
   cur.busy = true; setMic();
   let text = '';
@@ -522,7 +594,8 @@ $('#mic').addEventListener('click', async () => {
   cur.busy = false;
   if (!text) { setMic(); return toast('Mình chưa nghe rõ, bạn nói lại nhé.'); }
   userSaid(text);
-});
+}
+$('#btnHint').onclick = () => { unlockAudio(); if (recState === 'rec' && stopRec) stopRec(); showHint(false); };
 $('#btnType').onclick = () => { $('#typebox').classList.toggle('on'); $('#talk').classList.toggle('typing', $('#typebox').classList.contains('on')); if ($('#typebox').classList.contains('on')) $('#typeIn').focus(); };
 const sendTyped = () => { const v = $('#typeIn').value.trim(); if (!v || cur.busy) return; $('#typeIn').value = ''; if (cur.test) return toast('Phần kiểm tra cần nói bằng giọng để chấm phát âm.'); stopSpeak(); userSaid(v); };
 $('#typeSend').onclick = sendTyped;

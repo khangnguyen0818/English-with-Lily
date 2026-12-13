@@ -107,10 +107,18 @@ header.bar .sub{font-size:12px;color:var(--muted);font-weight:400;display:block}
 .mic.rec{background:var(--red);animation:pulse 1.2s infinite}
 .mic.busy{background:#b9a79b;box-shadow:none}
 .mic.her{background:#c98b95}
+.mic.again{background:#e9a23b;box-shadow:0 6px 16px rgba(233,162,59,.35)}
+.controls{gap:8px}
+.mic{font-size:15px;line-height:1.2;text-align:center}
+.hintcard{background:#fff8e6;border:1px solid #f2dca8;border-radius:16px;padding:10px 12px;margin:6px 0;max-width:92%}
+.hintcard .l{font-weight:700;font-size:13px;margin-bottom:6px}
+.hrow{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:5px 0;border-top:1px dashed #f2dca8}
+.hrow .en{font-weight:600}
+.msg.her.teach{background:#fff3e0;border-color:#f4cf96}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(214,69,69,.45)}50%{box-shadow:0 0 0 10px rgba(214,69,69,0)}}
 .level-meter{height:4px;border-radius:4px;background:rgba(255,255,255,.35);width:60px;overflow:hidden}
 .level-meter i{display:block;height:100%;width:0;background:#fff}
-.side{width:50px;height:50px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:22px;display:grid;place-items:center;flex:none}
+.side{width:46px;height:46px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:22px;display:grid;place-items:center;flex:none}
 .typebox{display:none;padding:8px 14px 0;gap:8px}
 .typebox.on{display:flex}
 .typebox input{flex:1;padding:11px 12px;border-radius:14px;border:1px solid var(--line);background:#fff}
@@ -211,6 +219,7 @@ details.help summary{font-weight:600;cursor:pointer}
     <div class="controls">
       <button class="side" id="btnType" aria-label="Gõ chữ">⌨️</button>
       <button class="mic" id="mic"><span id="micIcon">🎤</span><span id="micTxt">Bấm để nói</span></button>
+      <button class="side" id="btnHint" aria-label="Gợi ý">💡</button>
       <button class="side" id="btnVocab" aria-label="Từ vựng">📖</button>
     </div>
     <div class="sheet" id="vocabSheet"><div class="in">
@@ -283,7 +292,7 @@ details.help summary{font-weight:600;cursor:pointer}
 
   <div class="toast" id="toast"></div>
 </div>
-<script src="topics.js?v=20261213d"></script>
-<script src="app.js?v=20261213d"></script>
+<script src="topics.js?v=20261213e"></script>
+<script src="app.js?v=20261213e"></script>
 </body>
 </html>
