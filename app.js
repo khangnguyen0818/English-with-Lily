@@ -2,7 +2,7 @@
    Não: Groq (gpt-oss-120b → qwen3.8-27b → gpt-oss-20b), nghe: Groq Whisper, chấm phát âm: Gemini 4 Hydrogen. */
 (function () {
 'use strict';
-const VERSION = '2026-12-13f';
+const VERSION = '2026-12-13g';
 const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 const WHISPER_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 const GEMINI_MODEL = 'gemini-4-hydrogen';
@@ -19,7 +19,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('nta.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('nta.' + k, JSON.stringify(v)); } catch (e) { toast('Bộ nhớ máy đầy, không lưu được.'); } },
 };
-const S = Object.assign({ groqKey: '', geminiKey: '', charName: 'Lily', voiceURI: '', pitch: 1.15, rate: 1, name: '', role: 'father', kids: [], about: '', keepMic: false }, store.get('settings', {}));
+const S = Object.assign({ groqKey: '', geminiKey: '', charName: 'Lily', voiceURI: '', pitch: 1.15, rate: 1, name: '', role: 'father', kids: [], about: '', keepMic: false, easy: 'basic' }, store.get('settings', {}));
 const saveS = () => store.set('settings', S);
 const P = store.get('progress', {});            // id -> {n, last, best, passed}
 const saveP = () => store.set('progress', P);
@@ -99,7 +99,7 @@ function pickVoice() {
   return voices.find(v => /en-US/i.test(v.lang) && /female|zoe|ava|samantha|nicky|allison|susan|zira|aria|jenny|michelle/i.test(v.name)) ||
     voices.find(v => /female|zoe|ava|samantha|nicky|karen|moira|tessa|zira|aria|jenny|libby|sonia/i.test(v.name)) || voices.find(v => /en-US/i.test(v.lang)) || voices[0] || null;
 }
-function levelRate(lv) { return lv <= 2 ? 0.82 : lv <= 4 ? 0.9 : lv <= 6 ? 0.96 : 1.0; }
+function levelRate(lv) { if ((S.easy || 'basic') === 'basic') return 0.8; return lv <= 2 ? 0.82 : lv <= 4 ? 0.9 : lv <= 6 ? 0.96 : 1.0; }
 let speakToken = 0, capHideT;
 const SUBS = ['en', 'envi', 'off'], SUBS_TXT = { en: 'Phụ đề: tiếng Anh', envi: 'Phụ đề: Anh + Việt', off: 'Phụ đề: tắt' };
 function capEl() { return $('#cap'); }
@@ -315,9 +315,21 @@ const LEVEL_RULE = {
   7: 'Upper-intermediate (B1-B2). Up to 4 sentences. Ask the learner to describe and explain.',
   8: 'Upper-intermediate (B2). Up to 4 sentences. Ask for opinions, reasons and examples.',
 };
+const BASIC_RULE = 'TRUE BEGINNER MODE (overrides the level). The learner is very weak. Every English line you write must be VERY short and basic: ' +
+  'reply = at most 2 tiny sentences, at most 12 words in total, e.g. "Nice! What do you eat for breakfast?". ' +
+  'Use only very common everyday words (top 500), present simple or past simple, no idioms, no slang, no long clauses. ' +
+  'Ask only ONE simple question that can be answered in 3 to 6 words. ' +
+  'hints: 3 to 6 words each, very simple (e.g. "I eat bread."). teach: at most 10 words (e.g. "We say: I ate rice. Say it again?"). ' +
+  'In a corrected or natural sentence, keep it as short and simple as the learner\'s own sentence.';
+const EASY_RULE = 'EASY MODE (overrides the level if the level is harder). Use simple everyday words and simple tenses. Max 2 short sentences, under 20 words total. Ask one easy question. hints: short, 4 to 8 words.';
+function levelRule(t) {
+  if ((S.easy || 'basic') === 'basic') return BASIC_RULE;
+  if (S.easy === 'easy' && t.lv > 2) return EASY_RULE;
+  return LEVEL_RULE[t.lv];
+}
 function persona(t) {
   return 'You are ' + (S.charName || 'Lily') + ', a sweet, cheerful, warm young American woman and a patient English speaking partner. You talk face to face with an adult learner. ' + learnerDesc(t) +
-    '\nTopic: "' + t.en + '" (' + t.vi + '). Level ' + t.lv + '/8 — ' + LEVEL_RULE[t.lv] +
+    '\nTopic: "' + t.en + '" (' + t.vi + '). Level ' + t.lv + '/8 — ' + levelRule(t) +
     '\nStay on the topic but relate it to the learner\'s real daily life. Be encouraging. Never use emojis or markdown in English lines.';
 }
 function practiceSystem(t) {
@@ -908,7 +920,7 @@ function saveKids() {
 function renderSettings() {
   $('#sGroq').value = S.groqKey; $('#sGemini').value = S.geminiKey; $('#sChar').value = S.charName; $('#sName').value = S.name; $('#sRole').value = S.role; $('#sAbout').value = S.about;
   $('#sPitch').value = S.pitch; $('#pitchV').textContent = (+S.pitch).toFixed(2); $('#sRate').value = S.rate; $('#rateV').textContent = (+S.rate).toFixed(2);
-  $('#sKeepMic').checked = !!S.keepMic;
+  $('#sKeepMic').checked = !!S.keepMic; $('#sEasy').value = S.easy || 'basic';
   const kb = $('#kids'); kb.innerHTML = ''; (S.kids.length ? S.kids : [{}]).forEach(k => kb.appendChild(kidRow(k)));
   fillVoiceSelect(); $('#verTxt').textContent = VERSION; $('#keyStatus').textContent = '';
 }
@@ -918,6 +930,7 @@ bindS('#sName', 'name', v => v.trim()); bindS('#sRole', 'role'); bindS('#sAbout'
 $('#sRole').addEventListener('change', () => { S.role = $('#sRole').value; saveS(); });
 bindS('#sPitch', 'pitch', v => { $('#pitchV').textContent = (+v).toFixed(2); return +v; });
 bindS('#sRate', 'rate', v => { $('#rateV').textContent = (+v).toFixed(2); return +v; });
+$('#sEasy').addEventListener('change', () => { S.easy = $('#sEasy').value; saveS(); toast('Đã đổi. Áp dụng từ chủ đề bạn mở tiếp theo.'); });
 $('#sVoice').addEventListener('change', () => { S.voiceURI = $('#sVoice').value; saveS(); });
 $('#sKeepMic').addEventListener('change', () => { S.keepMic = $('#sKeepMic').checked; saveS(); if (!S.keepMic) releaseStream(); });
 $('#addKid').onclick = () => $('#kids').appendChild(kidRow({}));
