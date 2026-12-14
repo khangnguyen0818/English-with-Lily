@@ -2,7 +2,7 @@
    Não: Groq (gpt-oss-120b → qwen3.8-27b → gpt-oss-20b), nghe: Groq Whisper, chấm phát âm: Gemini 4 Hydrogen. */
 (function () {
 'use strict';
-const VERSION = '2026-12-14a';
+const VERSION = '2026-12-14b';
 const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 const WHISPER_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 const GEMINI_MODEL = 'gemini-4-hydrogen';
@@ -19,7 +19,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('nta.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('nta.' + k, JSON.stringify(v)); } catch (e) { toast('Bộ nhớ máy đầy, không lưu được.'); } },
 };
-const S = Object.assign({ groqKey: '', geminiKey: '', charName: 'Lily', voiceURI: '', pitch: 1.15, rate: 1, name: '', role: 'father', kids: [], about: '', keepMic: false, easy: 'basic' }, store.get('settings', {}));
+const S = Object.assign({ groqKey: '', geminiKey: '', charName: 'Lily', voiceURI: '', pitch: 1.15, rate: 1, name: '', role: 'father', kids: [], about: '', spouse: '', keepMic: false, easy: 'basic' }, store.get('settings', {}));
 const saveS = () => store.set('settings', S);
 const P = store.get('progress', {});            // id -> {n, last, best, passed}
 const saveP = () => store.set('progress', P);
@@ -88,10 +88,28 @@ function setTags() { stages.forEach(st => { st.tag.querySelector('b').textConten
 /* ---------- Giọng nói (giọng có sẵn của máy) ---------- */
 const PREF_VOICES = ['Zoe (Premium)', 'Zoe (Enhanced)', 'Nicky (Premium)', 'Nicky (Enhanced)', 'Ava (Premium)', 'Ava (Enhanced)', 'Zoe', 'Nicky', 'Samantha (Enhanced)', 'Ava', 'Samantha', 'Allison', 'Susan',
   'Microsoft Ava Online (Natural) - English (United States)', 'Microsoft Jenny Online (Natural) - English (United States)', 'Microsoft Aria Online (Natural) - English (United States)', 'Google US English'];
-let voices = [];
+let voices = [], viVoices = [];
 function loadVoices() {
-  voices = (speechSynthesis.getVoices() || []).filter(v => /^en[-_]/i.test(v.lang));
+  const all = speechSynthesis.getVoices() || [];
+  voices = all.filter(v => /^en[-_]/i.test(v.lang));
+  viVoices = all.filter(v => /^vi[-_]?/i.test(v.lang));
   fillVoiceSelect();
+}
+function pickViVoice() { return viVoices.find(v => /linh/i.test(v.name) && /enhanced|nâng cao|premium/i.test(v.name)) || viVoices.find(v => /linh/i.test(v.name)) || viVoices[0] || null; }
+const VI_CHARS = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ]/;
+function stripVi(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D'); }
+// Tách câu thành đoạn tiếng Anh / đoạn tên tiếng Việt (từ có dấu, kể cả các từ liền nhau như "Bùi Hương")
+function viChunks(sent) {
+  const toks = sent.split(/(\s+)/); const out = []; let pos = 0;
+  toks.forEach(tok => {
+    const core = tok.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+    const isVi = !!core && VI_CHARS.test(core);
+    const last = out[out.length - 1];
+    if (last && (last.vi === isVi || (!tok.trim() && last))) last.text += tok;
+    else out.push({ text: tok, start: pos, vi: isVi });
+    pos += tok.length;
+  });
+  return out.filter(c => c.text.trim());
 }
 function pickVoice() {
   if (S.voiceURI) { const v = voices.find(v => v.voiceURI === S.voiceURI); if (v) return v; }
@@ -128,16 +146,27 @@ function speak(text, opt = {}) {
       if (my !== speakToken) return resolve();
       if (i >= parts.length) { Avatar.stopTalk(); capHide(); setMic(); return resolve(); }
       const sent = parts[i++].trim();
-      const u = new SpeechSynthesisUtterance(sent);
       const words = capShow(sent, opt.vi);
-      if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';
-      u.pitch = S.pitch || 1.15; u.rate = rate;
-      u.onstart = () => { Avatar.startTalk(); };
-      u.onboundary = e => { Avatar.pulse(); capWord(words, e.charIndex || 0); };
-      u.onend = () => { Avatar.stopTalk(); setTimeout(next, 120); };
-      u.onerror = () => { Avatar.stopTalk(); setTimeout(next, 50); };
+      const vv = pickViVoice();
+      // Tên tiếng Việt: đọc bằng giọng Việt của máy; không có giọng Việt thì bỏ dấu cho giọng Anh đọc
+      const chunks = VI_CHARS.test(sent) ? viChunks(sent) : [{ text: sent, start: 0, vi: false }];
+      let k = 0;
+      const sayChunk = () => {
+        if (my !== speakToken) return resolve();
+        if (k >= chunks.length) { Avatar.stopTalk(); return setTimeout(next, 120); }
+        const c = chunks[k++];
+        const useVi = c.vi && vv;
+        const u = new SpeechSynthesisUtterance(c.vi && !vv ? stripVi(c.text.trim()) : c.text.trim());
+        if (useVi) { u.voice = vv; u.lang = vv.lang; u.rate = Math.min(1.1, rate + 0.1); u.pitch = Math.min(1.3, S.pitch || 1.15); }
+        else { if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US'; u.pitch = S.pitch || 1.15; u.rate = rate; }
+        u.onstart = () => { Avatar.startTalk(); capWord(words, c.start); };
+        u.onboundary = e => { Avatar.pulse(); capWord(words, c.start + (e.charIndex || 0)); };
+        u.onend = () => setTimeout(sayChunk, 20);
+        u.onerror = () => setTimeout(sayChunk, 20);
+        speechSynthesis.speak(u);
+      };
       speaking = true; setMic();
-      speechSynthesis.speak(u);
+      sayChunk();
     };
     next();
   }).finally(() => { speaking = false; setMic(); });
@@ -301,8 +330,11 @@ function kidsNow() { const y = new Date().getFullYear(); return (S.kids || []).f
 function learnerDesc(t) {
   const kids = kidsNow();
   let s = 'The learner is a Vietnamese ' + (S.role === 'mother' ? 'mother' : 'father') + (S.name ? ' named ' + S.name : '') + '.';
+  if (S.spouse) s += ' Their ' + (S.role === 'mother' ? 'husband' : 'wife') + ' is named ' + S.spouse + (S.name && S.spouse.trim().toLowerCase() === S.name.trim().toLowerCase() ? ' (yes, the same name as the learner)' : '') + '.';
   if (S.about) s += ' About them: ' + S.about + '.';
+  s += ' Write every Vietnamese name exactly as given, WITH its Vietnamese diacritics (never write it without accents).';
   if (kids.length) s += ' They have ' + kids.length + ' children: ' + kids.map(k => k.name + ' (' + (k.sex === 'f' ? 'girl' : 'boy') + ', ' + k.age + ' years old)').join(', ') + (t && t.kid ? '. This topic is about the kids: use their names naturally.' : '. This topic is NOT about the kids: do not bring up the children unless the learner mentions them.');
+  if (S.spouse && !(t && t.kid)) s += ' Do not bring up the spouse unless the topic is about family or the learner mentions them.';
   return s;
 }
 const LEVEL_RULE = {
@@ -941,7 +973,7 @@ function saveKids() {
   saveS();
 }
 function renderSettings() {
-  $('#sGroq').value = S.groqKey; $('#sGemini').value = S.geminiKey; $('#sChar').value = S.charName; $('#sName').value = S.name; $('#sRole').value = S.role; $('#sAbout').value = S.about;
+  $('#sGroq').value = S.groqKey; $('#sGemini').value = S.geminiKey; $('#sChar').value = S.charName; $('#sName').value = S.name; $('#sRole').value = S.role; $('#sAbout').value = S.about; $('#sSpouse').value = S.spouse || '';
   $('#sPitch').value = S.pitch; $('#pitchV').textContent = (+S.pitch).toFixed(2); $('#sRate').value = S.rate; $('#rateV').textContent = (+S.rate).toFixed(2);
   $('#sKeepMic').checked = !!S.keepMic; $('#sEasy').value = S.easy || 'basic';
   const kb = $('#kids'); kb.innerHTML = ''; (S.kids.length ? S.kids : [{}]).forEach(k => kb.appendChild(kidRow(k)));
@@ -949,7 +981,7 @@ function renderSettings() {
 }
 const bindS = (id, key, fn) => $(id).addEventListener('input', () => { S[key] = fn ? fn($(id).value) : $(id).value; saveS(); });
 bindS('#sGroq', 'groqKey', v => v.trim()); bindS('#sGemini', 'geminiKey', v => v.trim()); bindS('#sChar', 'charName', v => v.trim() || 'Lily');
-bindS('#sName', 'name', v => v.trim()); bindS('#sRole', 'role'); bindS('#sAbout', 'about');
+bindS('#sName', 'name', v => v.trim()); bindS('#sSpouse', 'spouse', v => v.trim()); bindS('#sRole', 'role'); bindS('#sAbout', 'about');
 $('#sRole').addEventListener('change', () => { S.role = $('#sRole').value; saveS(); });
 bindS('#sPitch', 'pitch', v => { $('#pitchV').textContent = (+v).toFixed(2); return +v; });
 bindS('#sRate', 'rate', v => { $('#rateV').textContent = (+v).toFixed(2); return +v; });
@@ -957,7 +989,7 @@ $('#sEasy').addEventListener('change', () => { S.easy = $('#sEasy').value; saveS
 $('#sVoice').addEventListener('change', () => { S.voiceURI = $('#sVoice').value; saveS(); });
 $('#sKeepMic').addEventListener('change', () => { S.keepMic = $('#sKeepMic').checked; saveS(); if (!S.keepMic) releaseStream(); });
 $('#addKid').onclick = () => $('#kids').appendChild(kidRow({}));
-$('#voiceTest').onclick = () => { unlockAudio(); speak('Hi! I\'m ' + (S.charName || 'Lily') + '. Nice to meet you! What did you do today?', { rate: 0.95 }); };
+$('#voiceTest').onclick = () => { unlockAudio(); speak('Hi' + (S.name ? ' ' + S.name : '') + '! I\'m ' + (S.charName || 'Lily') + '. Nice to meet you! What did you do today?', { rate: 0.95 }); };
 $('#testKeys').onclick = async () => {
   const st = $('#keyStatus'); st.textContent = 'Đang kiểm tra…';
   const out = [];
