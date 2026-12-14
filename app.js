@@ -2,7 +2,7 @@
    Não: Groq (gpt-oss-120b → qwen3.8-27b → gpt-oss-20b), nghe: Groq Whisper, chấm phát âm: Gemini 4 Hydrogen. */
 (function () {
 'use strict';
-const VERSION = '2026-12-14b';
+const VERSION = '2026-12-14d';
 const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 const WHISPER_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 const GEMINI_MODEL = 'gemini-4-hydrogen';
@@ -33,11 +33,17 @@ function setUsage(u) { store.set('usage', u); }
 const geminiLeft = () => Math.max(0, GEMINI_DAILY - usage().gemini);
 
 /* ---------- Chủ đề ---------- */
-const TOPICS = [];
-window.LEVELS.forEach((lv, li) => lv.items.forEach((s, ti) => {
-  const kid = s.startsWith('*'); const [vi, en] = s.replace(/^\*/, '').split('|');
-  TOPICS.push({ id: (li + 1) + '-' + (ti + 1), lv: li + 1, vi, en, kid });
-}));
+const TOPICS = [], GROUPS = [];
+(window.FOCUS || []).forEach((gr, gi) => {
+  const key = 'f' + (gi + 1); GROUPS.push({ key, name: gr.name, en: gr.en, focus: true });
+  gr.items.forEach((s, ti) => { const kid = s.startsWith('*'); const [vi, en] = s.replace(/^\*/, '').split('|'); TOPICS.push({ id: key + '-' + (ti + 1), g: key, lv: gr.lv || 1, role: gr.role || 'friend', vi, en, kid, focus: true }); });
+});
+window.LEVELS.forEach((lv, li) => {
+  const key = 'L' + (li + 1); GROUPS.push({ key, name: lv.name, en: lv.en });
+  lv.items.forEach((s, ti) => { const kid = s.startsWith('*'); const [vi, en] = s.replace(/^\*/, '').split('|'); TOPICS.push({ id: (li + 1) + '-' + (ti + 1), g: key, lv: li + 1, role: 'friend', vi, en, kid }); });
+});
+GROUPS.forEach((gr, i) => gr.no = i + 1);
+const groupOf = t => GROUPS.find(gr => gr.key === t.g) || GROUPS[0];
 const topicById = id => TOPICS.find(t => t.id === id);
 
 /* ---------- Thông báo nhỏ ---------- */
@@ -119,34 +125,36 @@ function pickVoice() {
 }
 function levelRate(lv) { if ((S.easy || 'basic') === 'basic') return 0.8; return lv <= 2 ? 0.82 : lv <= 4 ? 0.9 : lv <= 6 ? 0.96 : 1.0; }
 let speakToken = 0, capHideT;
-const SUBS = ['en', 'envi', 'off'], SUBS_TXT = { en: 'Phụ đề: tiếng Anh', envi: 'Phụ đề: Anh + Việt', off: 'Phụ đề: tắt' };
-function capEl() { return $('#cap'); }
-function capShow(sentence, vi) {
-  const c = capEl(); if (!c) return null;
-  clearTimeout(capHideT);
-  if ((S.subs || 'en') === 'off') { c.classList.remove('on'); return null; }
-  c.innerHTML = ''; const line = el('div'); const words = []; let pos = 0;
-  sentence.split(/(\s+)/).forEach(tok => { if (!tok || /^\s+$/.test(tok)) { line.appendChild(document.createTextNode(tok)); } else { const s = el('span', 'w', tok); words.push({ s, start: pos }); line.appendChild(s); } pos += tok.length; });
-  c.appendChild(line);
-  if (S.subs === 'envi' && vi) c.appendChild(el('div', 'vi', vi));
-  c.classList.add('on'); return words;
+const SUBS = ['envi', 'en', 'off'], SUBS_TXT = { en: 'Chữ: chỉ tiếng Anh', envi: 'Chữ: tiếng Anh + nghĩa tiếng Việt', off: 'Chữ: ẩn' };
+const subsMode = () => S.subs || 'envi';
+function capVis() { const c = $('#cap'); if (!c) return; c.classList.toggle('hide', subsMode() === 'off'); c.classList.toggle('novi', subsMode() === 'en'); }
+// Câu Lily nói: hiện chữ to bên cạnh Lily, tô từ đang đọc; nghĩa tiếng Việt chữ nhỏ bên dưới
+function capSet(text, vi) {
+  const en = $('#sayEn'), v = $('#sayVi'); if (!en) return null;
+  en.innerHTML = ''; const words = []; let pos = 0;
+  String(text).split(/(\s+)/).forEach(tok => { if (!tok || /^\s+$/.test(tok)) en.appendChild(document.createTextNode(tok)); else { const s = el('span', 'w', tok); words.push({ s, start: pos }); en.appendChild(s); } pos += tok.length; });
+  v.textContent = vi || ''; capVis(); $('#cap').scrollTop = 0;
+  return words;
 }
-function capWord(words, idx) { if (!words) return; let n = 0; words.forEach((w, i) => { if (w.start <= idx) n = i; }); words.forEach((w, i) => w.s.classList.toggle('now', i === n)); }
-function capHide(ms = 2500) { clearTimeout(capHideT); capHideT = setTimeout(() => { const c = capEl(); if (c) c.classList.remove('on'); }, ms); }
+function capClear() { const en = $('#sayEn'), v = $('#sayVi'); if (en) en.textContent = ''; if (v) v.textContent = ''; }
+function capWord(words, idx) { if (!words) return; let n = 0; words.forEach((w, i) => { if (w.start <= idx) n = i; }); words.forEach((w, i) => w.s.classList.toggle('now', i === n)); const now = words[n] && words[n].s; if (now && now.scrollIntoView) now.scrollIntoView({ block: 'nearest' }); }
+function capDone() { $$('#sayEn .w.now').forEach(s => s.classList.remove('now')); }
+function capHide() { capDone(); }
 function speak(text, opt = {}) {
   return new Promise(resolve => {
     if (!('speechSynthesis' in window) || !text) return resolve();
     speechSynthesis.cancel();
     const my = ++speakToken;
-    const parts = String(text).match(/[^.!?]+[.!?]*\s*/g) || [text];
+    const parts = []; { const re = /[^.!?]+[.!?]*\s*/g; let m; while ((m = re.exec(String(text)))) parts.push({ s: m[0], at: m.index }); }
+    if (!parts.length) parts.push({ s: String(text), at: 0 });
+    const words = opt.cap ? capSet(text, opt.vi) : null;
     const v = pickVoice();
     const rate = Math.min(1.5, Math.max(0.5, (opt.rate || levelRate(cur.lv || 1)) * (S.rate || 1) * (opt.slow ? 0.75 : 1)));
     let i = 0;
     const next = () => {
       if (my !== speakToken) return resolve();
       if (i >= parts.length) { Avatar.stopTalk(); capHide(); setMic(); return resolve(); }
-      const sent = parts[i++].trim();
-      const words = capShow(sent, opt.vi);
+      const pt = parts[i++]; const sent = pt.s.trim(); const base = pt.at + (pt.s.length - pt.s.replace(/^\s+/, '').length);
       const vv = pickViVoice();
       // Tên tiếng Việt: đọc bằng giọng Việt của máy; không có giọng Việt thì bỏ dấu cho giọng Anh đọc
       const chunks = VI_CHARS.test(sent) ? viChunks(sent) : [{ text: sent, start: 0, vi: false }];
@@ -159,8 +167,8 @@ function speak(text, opt = {}) {
         const u = new SpeechSynthesisUtterance(c.vi && !vv ? stripVi(c.text.trim()) : c.text.trim());
         if (useVi) { u.voice = vv; u.lang = vv.lang; u.rate = Math.min(1.1, rate + 0.1); u.pitch = Math.min(1.3, S.pitch || 1.15); }
         else { if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US'; u.pitch = S.pitch || 1.15; u.rate = rate; }
-        u.onstart = () => { Avatar.startTalk(); capWord(words, c.start); };
-        u.onboundary = e => { Avatar.pulse(); capWord(words, c.start + (e.charIndex || 0)); };
+        u.onstart = () => { Avatar.startTalk(); capWord(words, base + c.start); };
+        u.onboundary = e => { Avatar.pulse(); capWord(words, base + c.start + (e.charIndex || 0)); };
         u.onend = () => setTimeout(sayChunk, 20);
         u.onerror = () => setTimeout(sayChunk, 20);
         speechSynthesis.speak(u);
@@ -171,7 +179,7 @@ function speak(text, opt = {}) {
     next();
   }).finally(() => { speaking = false; setMic(); });
 }
-function stopSpeak() { speakToken++; try { speechSynthesis.cancel(); } catch (e) {} Avatar.stopTalk(); capHide(0); speaking = false; setMic(); }
+function stopSpeak() { speakToken++; try { speechSynthesis.cancel(); } catch (e) {} Avatar.stopTalk(); capDone(); speaking = false; setMic(); }
 let speaking = false;
 
 /* ---------- Ghi âm + tự dừng khi ngừng nói ~1,8 giây ---------- */
@@ -332,6 +340,7 @@ function learnerDesc(t) {
   let s = 'The learner is a Vietnamese ' + (S.role === 'mother' ? 'mother' : 'father') + (S.name ? ' named ' + S.name : '') + '.';
   if (S.spouse) s += ' Their ' + (S.role === 'mother' ? 'husband' : 'wife') + ' is named ' + S.spouse + (S.name && S.spouse.trim().toLowerCase() === S.name.trim().toLowerCase() ? ' (yes, the same name as the learner)' : '') + '.';
   if (S.about) s += ' About them: ' + S.about + '.';
+  s += ' Their work is in travel and hospitality: running a homestay or small hotel, decorating rooms, photographing and filming rooms for listings.';
   s += ' Write every Vietnamese name exactly as given, WITH its Vietnamese diacritics (never write it without accents).';
   if (kids.length) s += ' They have ' + kids.length + ' children: ' + kids.map(k => k.name + ' (' + (k.sex === 'f' ? 'girl' : 'boy') + ', ' + k.age + ' years old)').join(', ') + (t && t.kid ? '. This topic is about the kids: use their names naturally.' : '. This topic is NOT about the kids: do not bring up the children unless the learner mentions them.');
   if (S.spouse && !(t && t.kid)) s += ' Do not bring up the spouse unless the topic is about family or the learner mentions them.';
@@ -359,15 +368,25 @@ function levelRule(t) {
   if (S.easy === 'easy' && t.lv > 2) return EASY_RULE;
   return LEVEL_RULE[t.lv];
 }
+const ROLES = {
+  guest: { vi: 'Lily là khách nước ngoài · Bạn là chủ homestay', en: 'ROLE-PLAY: you are a foreign tourist staying (or about to stay) at the learner\'s homestay. The learner is the host/owner. Stay in character as the guest: say and ask what a real guest would, and react to the learner\'s answers.' },
+  online: { vi: 'Lily là khách nhắn tin hỏi phòng · Bạn là chủ homestay trả lời', en: 'ROLE-PLAY: you are a foreign guest messaging the learner\'s homestay online (booking site or chat app). The learner is the owner replying. Stay in character.' },
+  staff: { vi: 'Lily là nhân viên mới · Bạn là chủ, hướng dẫn Lily làm việc', en: 'ROLE-PLAY: you are a new staff member at the learner\'s homestay. The learner is your boss and tells you what to do. Ask simple questions about how to do the job.' },
+  shoot: { vi: 'Lily là trợ lý chụp ảnh, quay phim · Bạn chỉ đạo buổi chụp', en: 'ROLE-PLAY: you are the learner\'s assistant at a photo and video shoot of a homestay room. The learner is in charge and directs you. Ask what to do and talk about the shots.' },
+  partner: { vi: 'Lily là đối tác (thợ, đại lý, nhà cung cấp…) · Bạn là chủ homestay', en: 'ROLE-PLAY: you play the business partner named in the topic (repairman, travel agent, photographer, supplier…). The learner is the homestay owner. Stay in character.' },
+  friend: { vi: '', en: 'You are a friend chatting with the learner about their real life on this topic. Ask about their own experience.' },
+};
 function persona(t) {
   return 'You are ' + (S.charName || 'Lily') + ', a sweet, cheerful, warm young American woman and a patient English speaking partner. You talk face to face with an adult learner. ' + learnerDesc(t) +
     '\nTopic: "' + t.en + '" (' + t.vi + '). Level ' + t.lv + '/8 — ' + levelRule(t) +
+    '\n' + (ROLES[t.role] || ROLES.friend).en +
     '\nStay on the topic but relate it to the learner\'s real daily life. Be encouraging. Never use emojis or markdown in English lines.';
 }
 function practiceSystem(t) {
   return persona(t) + '\n\nThe learner\'s messages come from speech recognition, so odd or wrong words may be pronunciation problems.' +
-    '\nFor every learner message: check grammar, word choice and naturalness. If a word looks mis-heard, guess the intended word and say in notes_vi that the pronunciation of that word may be unclear.' +
-    '\nAlways reply with ONLY a JSON object:\n{"feedback":{"status":"good" or "fix","corrected":"the learner sentence corrected (empty if good)","natural":"how a native speaker would naturally say it","notes_vi":["ngắn gọn bằng tiếng Việt: lỗi gì, vì sao, cách đúng"]},"reply":"your next line in English","reply_vi":"Vietnamese translation of reply","hints":[{"en":"a short natural sample answer the learner could say to YOUR reply, at their level","vi":"nghĩa tiếng Việt"},{"en":"another different sample answer","vi":"nghĩa tiếng Việt"}],"mood":"smile" or "neutral"}' +
+    '\nFor every learner message, FIRST check the MEANING: does it really answer your last question or respond sensibly to what you just said? If the learner misunderstood your question or answered something different (for example you asked WHEN and they said WHERE, you asked about breakfast and they talked about the room), set answer to "off" even if the grammar is perfect, explain in answer_vi, give answer_example, and in reply do NOT move on: kindly re-ask the SAME question in simpler words. If the answer fits, set answer to "ok". A very short answer that fits (e.g. "At six.") is ok.' +
+    '\nThen check grammar, word choice and naturalness. If a word looks mis-heard, guess the intended word and say in notes_vi that the pronunciation of that word may be unclear.' +
+    '\nAlways reply with ONLY a JSON object:\n{"feedback":{"answer":"ok" or "off","answer_vi":"(only if off) tiếng Việt: Lily hỏi gì, bạn đã trả lời về điều gì khác","answer_example":"(only if off) a short sample answer that really answers your question, at the learner level","status":"good" or "fix","corrected":"the learner sentence corrected (empty if good)","natural":"how a native speaker would naturally say it","notes_vi":["ngắn gọn bằng tiếng Việt: lỗi gì, vì sao, cách đúng"]},"reply":"your next line in English","reply_vi":"Vietnamese translation of reply","hints":[{"en":"a short natural sample answer the learner could say to YOUR reply, at their level","vi":"nghĩa tiếng Việt"},{"en":"another different sample answer","vi":"nghĩa tiếng Việt"}],"mood":"smile" or "neutral"}' +
 
     '\nIf the learner answers in Vietnamese, put the English version in "natural" and gently ask them to try in English. For the message START, set "feedback" to null and open the topic with a short greeting and your first question (still give hints).' +
     '\nIf the learner message is CONTINUE, the learner does not want to answer now: set feedback to null and keep the conversation going yourself. Share a short story or fact about yourself related to the topic, or answer your own last question as an example, then ask a NEW, easier question. Do not repeat earlier lines.';
@@ -391,6 +410,13 @@ document.addEventListener('click', e => {
 
 /* ---------- Trang chủ ---------- */
 function nextTopic() {
+  // Ưu tiên chủ đề công việc + gia đình
+  const fx = TOPICS.filter(t => t.focus);
+  if (fx.some(t => !P[t.id])) {
+    const lastF = fx.filter(t => P[t.id]).sort((a, b) => (P[b.id].last || 0) - (P[a.id].last || 0))[0];
+    const i = lastF ? fx.indexOf(lastF) : -1;
+    return fx.slice(i + 1).find(t => !P[t.id]) || fx.find(t => !P[t.id]);
+  }
   const lastId = Object.keys(P).sort((a, b) => (P[b].last || 0) - (P[a].last || 0))[0];
   if (!lastId) return TOPICS[0];
   const i = TOPICS.findIndex(t => t.id === lastId);
@@ -405,7 +431,7 @@ function renderHome() {
   const sn = $('#setupNotice'); sn.innerHTML = '';
   if (!S.groqKey) { const n = el('div', 'notice'); n.innerHTML = 'Chưa có key AI. <b>Vào ⚙️ Cài đặt</b> để dán key Groq (bắt buộc) và key Gemini (để chấm phát âm).'; n.onclick = () => go('settings'); sn.appendChild(n); }
   const nt = nextTopic(), nc = $('#nextCard'); nc.innerHTML = '';
-  nc.appendChild(el('div', 'small muted', P[nt.id] ? 'Luyện tiếp' : 'Gợi ý tiếp theo · Cấp ' + nt.lv));
+  nc.appendChild(el('div', 'small muted', P[nt.id] ? 'Luyện tiếp' : 'Gợi ý tiếp theo · Phần ' + groupOf(nt).no + ' · ' + groupOf(nt).name));
   nc.appendChild(el('div', null, nt.vi)).style.cssText = 'font-weight:700;font-size:17px;margin:2px 0';
   nc.appendChild(el('div', 'small muted', nt.en));
   const r = el('div', 'row'); r.style.marginTop = '10px';
@@ -425,9 +451,10 @@ function renderTopics() {
   const box = $('#topicList'); box.innerHTML = '';
   if (mode === 'test') box.appendChild(el('p', 'small muted', 'Mỗi bài kiểm tra 5 câu, mỗi câu dùng 1 lượt chấm phát âm (còn ' + geminiLeft() + '/' + GEMINI_DAILY + ' hôm nay). Đạt từ ' + PASS_SCORE + ' điểm là vượt qua ✅.'));
   const cur = nextTopic();
-  if (openLv == null) openLv = cur.lv;
-  window.LEVELS.forEach((lv, li) => {
-    const n = li + 1, ts = TOPICS.filter(t => t.lv === n);
+  if (openLv == null) openLv = groupOf(cur).no;
+  GROUPS.forEach((lv, li) => {
+    const n = li + 1, ts = TOPICS.filter(t => t.g === lv.key);
+    if (li === 0 || (lv.focus !== GROUPS[li - 1].focus)) box.appendChild(el('div', 'grp-h', lv.focus ? '⭐ Công việc và gia đình của bạn' : '📚 Chủ đề chung'));
     const d = el('div', 'lv' + (openLv === n ? ' open' : ''));
     const hb = el('button'); hb.appendChild(el('span', 'n', String(n)));
     const tx = el('span', 't'); tx.appendChild(el('b', null, lv.name)); tx.appendChild(el('span', 'small muted', ts.filter(t => P[t.id]).length + '/' + ts.length + ' đã luyện · ' + ts.filter(t => P[t.id] && P[t.id].passed).length + ' đạt'));
@@ -454,11 +481,12 @@ function renderTopics() {
 const log = () => $('#log');
 function scrollLog() { const l = log(); setTimeout(() => { l.scrollTop = l.scrollHeight; }, 30); }
 function addHer(en, vi) {
+  cur.lastQ = { en, vi };
   const m = el('div', 'msg her'); m.appendChild(el('div', null, en));
   if (vi) m.appendChild(el('div', 'vi', vi));
   const a = el('div', 'acts');
-  const b1 = el('button', null, '🔊 Nghe lại'); b1.onclick = () => speak(en, { vi });
-  const b2 = el('button', null, '🐢 Chậm'); b2.onclick = () => speak(en, { slow: true, vi });
+  const b1 = el('button', null, '🔊 Nghe lại'); b1.onclick = () => speak(en, { vi, cap: true });
+  const b2 = el('button', null, '🐢 Chậm'); b2.onclick = () => speak(en, { slow: true, vi, cap: true });
   a.append(b1, b2);
   if (vi) { const b3 = el('button', null, '🇻🇳 Dịch'); b3.onclick = () => m.classList.toggle('showvi'); a.appendChild(b3); }
   const b4 = el('button', null, '📐 Ngữ pháp'); b4.onclick = () => openGrammar(en); a.appendChild(b4);
@@ -480,18 +508,29 @@ function markWords(text, otherText, cls) {
 }
 function addFeedback(f, said) {
   if (!f) return;
-  const good = f.status === 'good';
+  const off = f.answer === 'off';
+  const good = f.status === 'good' && !off;
   const box = el('div', 'fb ' + (good ? 'good' : 'fix'));
-  box.appendChild(el('div', 'l', good ? '✓ Câu đúng rồi!' : '✗ Chưa đúng'));
+  box.appendChild(el('div', 'l', off ? '⚠️ Chưa đúng ý câu hỏi' : good ? '✓ Câu đúng rồi!' : '✗ Chưa đúng'));
   const line = (txt, marked) => { const s = el('div', 's'); s.appendChild(marked || document.createTextNode(txt)); const p = el('button', 'play', '🔊'); p.onclick = () => speak(txt); const g = el('button', 'play', '📐'); g.title = 'Ngữ pháp'; g.onclick = () => openGrammar(txt); s.append(p, g); box.appendChild(s); };
-  if (!good && f.corrected) {
+  if (off) {
+    if (cur.lastQ) { box.appendChild(el('div', 'l', '❓ Lily hỏi:')); line(cur.lastQ.en); if (cur.lastQ.vi) box.appendChild(el('div', 'small muted', cur.lastQ.vi)); }
+    if (said) { box.appendChild(el('div', 'l', '🎧 Bạn trả lời:')); box.appendChild(el('div', 's', said)); }
+    if (f.answer_vi) box.appendChild(el('div', 'offnote', f.answer_vi));
+    if (f.answer_example) {
+      box.appendChild(el('div', 'l', '💬 Bạn có thể trả lời:')); line(f.answer_example);
+      const res = el('div', 'retry-res'); const again = el('button', 'again', '🎙 Nói lại'); again.onclick = () => sayAgain(f.answer_example, res, again, box);
+      box.append(again, res);
+    }
+    if (f.status === 'fix' && f.corrected && wordsOf(f.corrected).join(' ') !== wordsOf(said || '').join(' ')) { box.appendChild(el('div', 'l', '✏️ Câu của bạn sửa ngữ pháp:')); line(f.corrected, markWords(f.corrected, said || '', 'wfix')); }
+  } else if (!good && f.corrected) {
     if (said) { box.appendChild(el('div', 'l', '🎧 Máy nghe được:')); const h = el('div', 's'); h.appendChild(markWords(said, f.corrected, 'wbad')); box.appendChild(h); }
     box.appendChild(el('div', 'l', '✓ Câu đúng:')); line(f.corrected, markWords(f.corrected, said || '', 'wfix'));
     const res = el('div', 'retry-res');
     const again = el('button', 'again', '🎙 Nói lại'); again.onclick = () => sayAgain(f.corrected, res, again, box);
     box.append(again, res);
   }
-  if (f.natural && f.natural !== f.corrected) { box.appendChild(el('div', 'l', '💡 Người bản xứ hay nói:')); line(f.natural); }
+  if (!off && f.natural && f.natural !== f.corrected) { box.appendChild(el('div', 'l', '💡 Người bản xứ hay nói:')); line(f.natural); }
   if (f.notes_vi && f.notes_vi.length) { const ul = el('ul'); f.notes_vi.forEach(n => ul.appendChild(el('li', null, n))); box.appendChild(ul); }
   log().appendChild(box); scrollLog();
 }
@@ -526,13 +565,14 @@ async function openTopic(id) {
   const t = topicById(id); if (!t) return;
   cur.t = t; cur.lv = t.lv; cur.msgs = []; cur.busy = false; cur.test = null; cur.retry = null; cur.hints = null; cur.hintShown = false;
   $$('.screen').forEach(s => s.classList.toggle('on', s.id === 'talk'));
-  $('#talkTitle').innerHTML = ''; $('#talkTitle').append(document.createTextNode(t.vi)); $('#talkTitle').appendChild(el('span', 'sub', 'Cấp ' + t.lv + ' · ' + t.en));
+  $('#talkTitle').innerHTML = ''; $('#talkTitle').append(document.createTextNode(t.vi)); $('#talkTitle').appendChild(el('span', 'sub', 'Phần ' + groupOf(t).no + ' · ' + t.en));
   $('#talkPill').textContent = mode === 'test' ? '🎯 Kiểm tra' : '💬 Luyện';
   $('#talkPill').className = 'pill' + (mode === 'test' ? ' g' : '');
-  log().innerHTML = ''; $('#typebox').classList.remove('on'); $('#talk').classList.remove('typing');
+  log().innerHTML = ''; capClear(); $('#typebox').classList.remove('on'); $('#talk').classList.remove('typing');
   setTags(); Avatar.smile(2000);
   const p = P[id] || (P[id] = { n: 0 }); p.last = Date.now(); saveP();
   if (!S.groqKey) { addSys('Chưa có key Groq. Vào ⚙️ Cài đặt để dán key, rồi quay lại.'); setMic(); return; }
+  if ((ROLES[t.role] || {}).vi) addSys('🎭 ' + ROLES[t.role].vi);
   if (mode === 'test') return startTest();
   p.n = (p.n || 0) + 1; saveP();
   cur.busy = true; setMic();
@@ -541,7 +581,7 @@ async function openTopic(id) {
     cur.msgs = [{ role: 'system', content: sys }];
     const j = await groqChat([...cur.msgs, { role: 'user', content: 'START' }], 500);
     cur.msgs.push({ role: 'user', content: 'START' }, { role: 'assistant', content: JSON.stringify({ reply: j.reply }) });
-    cur.busy = false; setHints(j.hints); addHer(j.reply, j.reply_vi); setMic(); speak(j.reply, { vi: j.reply_vi });
+    cur.busy = false; setHints(j.hints); addHer(j.reply, j.reply_vi); setMic(); speak(j.reply, { vi: j.reply_vi, cap: true });
   } catch (e) { cur.busy = false; addSys(errMsg(e)); setMic(); }
 }
 
@@ -558,7 +598,7 @@ function showHint(auto) {
     c.appendChild(el('div', 'small muted', 'Bấm 🔊 để nghe, rồi bấm micro nói theo ý mình.'));
     log().appendChild(c); scrollLog(); cur.hintShown = true;
   }
-  speak((auto ? "Don't worry. " : '') + 'You can say: ' + h[0].en, { slow: true, vi: 'Bạn có thể nói: ' + (h[0].vi || '') });
+  speak((auto ? "Don't worry. " : '') + 'You can say: ' + h[0].en, { slow: true, vi: 'Bạn có thể nói: ' + (h[0].vi || ''), cap: true });
 }
 function hintRow(x) {
   const r = el('div', 'hrow'); const tx = el('div'); tx.appendChild(el('div', 'en', x.en)); if (x.vi) tx.appendChild(el('small', 'muted', x.vi));
@@ -604,11 +644,11 @@ async function userSaid(text) {
     cur.msgs.push({ role: 'user', content: text }, { role: 'assistant', content: JSON.stringify({ reply: j.reply }) });
     cur.busy = false;
     addFeedback(j.feedback, text);
-    const good = j.feedback && j.feedback.status === 'good';
+    const good = j.feedback && j.feedback.status === 'good' && j.feedback.answer !== 'off';
     if (good && Math.random() < 0.35) Avatar.laugh(2000); else if (good || j.mood === 'smile') Avatar.smile(2200);
     setHints(j.hints);
     addHer(j.reply, j.reply_vi); setMic();
-    speak(j.reply, { vi: j.reply_vi });
+    speak(j.reply, { vi: j.reply_vi, cap: true });
   } catch (e) { cur.busy = false; addSys(errMsg(e)); setMic(); }
 }
 
@@ -650,7 +690,7 @@ async function lilyMore() {
     cur.msgs.push({ role: 'user', content: 'CONTINUE' }, { role: 'assistant', content: JSON.stringify({ reply: j.reply }) });
     cur.busy = false; setHints(j.hints);
     if (j.mood === 'smile') Avatar.smile(2200);
-    addHer(j.reply, j.reply_vi); setMic(); speak(j.reply, { vi: j.reply_vi });
+    addHer(j.reply, j.reply_vi); setMic(); speak(j.reply, { vi: j.reply_vi, cap: true });
   } catch (e) { cur.busy = false; addSys(errMsg(e)); setMic(); }
 }
 $('#btnMore').onclick = lilyMore;
@@ -660,8 +700,8 @@ const sendTyped = () => { const v = $('#typeIn').value.trim(); if (!v || cur.bus
 $('#typeSend').onclick = sendTyped;
 $('#typeIn').addEventListener('keydown', e => { if (e.key === 'Enter') sendTyped(); });
 $('#talkBack').onclick = () => go('topics');
-function ccLabel() { $('#btnCC').textContent = { en: 'CC', envi: 'CC+VI', off: 'CC ✕' }[S.subs || 'en']; }
-$('#btnCC').onclick = () => { S.subs = SUBS[(SUBS.indexOf(S.subs || 'en') + 1) % SUBS.length]; saveS(); ccLabel(); toast(SUBS_TXT[S.subs]); if (S.subs === 'off') capHide(0); };
+function ccLabel() { $('#btnCC').textContent = { en: 'CC', envi: 'CC+VI', off: 'CC ✕' }[subsMode()]; capVis(); }
+$('#btnCC').onclick = () => { S.subs = SUBS[(SUBS.indexOf(subsMode()) + 1) % SUBS.length]; saveS(); ccLabel(); toast(SUBS_TXT[S.subs]); };
 ccLabel();
 
 /* ---------- Từ vựng + nói theo ---------- */
@@ -845,7 +885,7 @@ async function startTest() {
     const q = cur.test.qs[0];
     addHer((j.intro ? j.intro + ' ' : '') + q.en, q.vi); setMic();
     $('#talkPill').textContent = '🎯 Câu 1/' + cur.test.qs.length;
-    speak((j.intro ? j.intro + ' ' : '') + q.en, { vi: q.vi });
+    speak((j.intro ? j.intro + ' ' : '') + q.en, { vi: q.vi, cap: true });
   } catch (e) { cur.busy = false; addSys(errMsg(e)); setMic(); }
 }
 function nextQuestion() {
@@ -853,7 +893,7 @@ function nextQuestion() {
   if (T.i >= T.qs.length) return finishTest();
   const q = T.qs[T.i];
   $('#talkPill').textContent = '🎯 Câu ' + (T.i + 1) + '/' + T.qs.length;
-  addHer(q.en, q.vi); setMic(); speak(q.en, { vi: q.vi });
+  addHer(q.en, q.vi); setMic(); speak(q.en, { vi: q.vi, cap: true });
 }
 async function testAnswer(blob) {
   const T = cur.test, q = T.qs[T.i];
@@ -864,8 +904,8 @@ async function testAnswer(blob) {
       const wav = await toWav(blob);
       res = await geminiJSON([
         { text: 'You are an expert English pronunciation coach for Vietnamese learners. The learner (level ' + cur.lv + '/8) answers this question: "' + q.en + '".\n' +
-          'Listen carefully. Transcribe EXACTLY what you hear, without correcting anything. Then evaluate each word\'s pronunciation (individual sounds, final consonants, -s/-ed endings, vowel length, th/s/z/sh sounds, linking), word stress, sentence stress, intonation (rising/falling), fluency and grammar. Vietnamese learners often drop final consonants and miss word stress — check these strictly but kindly.\n' +
-          'Reply ONLY JSON: {"transcript":"exactly what was said","words":[{"w":"word as said in transcript","ok":true/false,"ipa":"/correct IPA with ˈ stress mark/","said":"how it sounded (if wrong)","tip_vi":"cách sửa bằng tiếng Việt, cụ thể đặt lưỡi/môi/nhấn ở đâu (if wrong)"}],"stress_vi":"nhận xét trọng âm từ và câu","intonation_vi":"nhận xét ngữ điệu: lên/xuống giọng ở đâu","fluency_vi":"độ trôi chảy","grammar":{"corrected":"corrected sentence or empty","notes_vi":["lỗi ngữ pháp/từ, vì sao"]},"pron":0-100,"score":0-100,"comment_en":"one short warm comment to say aloud, max 18 words","summary_vi":"1-2 câu tóm tắt quan trọng nhất cần sửa"}' },
+          'Listen carefully. Transcribe EXACTLY what you hear, without correcting anything. Then evaluate each word\'s pronunciation (individual sounds, final consonants, -s/-ed endings, vowel length, th/s/z/sh sounds, linking), word stress, sentence stress, intonation (rising/falling), fluency and grammar. Vietnamese learners often drop final consonants and miss word stress — check these strictly but kindly. Also check whether the answer really answers the question; if it does not, set relevance_ok false and keep score under 50.\n' +
+          'Reply ONLY JSON: {"transcript":"exactly what was said","words":[{"w":"word as said in transcript","ok":true/false,"ipa":"/correct IPA with ˈ stress mark/","said":"how it sounded (if wrong)","tip_vi":"cách sửa bằng tiếng Việt, cụ thể đặt lưỡi/môi/nhấn ở đâu (if wrong)"}],"stress_vi":"nhận xét trọng âm từ và câu","intonation_vi":"nhận xét ngữ điệu: lên/xuống giọng ở đâu","fluency_vi":"độ trôi chảy","grammar":{"corrected":"corrected sentence or empty","notes_vi":["lỗi ngữ pháp/từ, vì sao"]},"relevance_ok":true/false,"relevance_vi":"nếu chưa đúng ý: câu hỏi hỏi gì, bạn trả lời gì","pron":0-100,"score":0-100,"comment_en":"one short warm comment to say aloud, max 18 words","summary_vi":"1-2 câu tóm tắt quan trọng nhất cần sửa"}' },
         { inline_data: { mime_type: 'audio/wav', data: await b64(wav) } },
       ]);
     } else pron = false;
@@ -877,7 +917,7 @@ async function testAnswer(blob) {
   if (!res) {
     try {
       const text = await transcribe(blob);
-      const g = await groqChat([{ role: 'system', content: persona(cur.t) }, { role: 'user', content: 'The learner answered the question "' + q.en + '" with (speech recognition): "' + text + '". Grade grammar, vocabulary and relevance. Reply ONLY JSON: {"transcript":"' + text.replace(/"/g, "'") + '","grammar":{"corrected":"","notes_vi":[""]},"score":0-100,"comment_en":"short warm comment","summary_vi":"tóm tắt"}' }], 600);
+      const g = await groqChat([{ role: 'system', content: persona(cur.t) }, { role: 'user', content: 'The learner answered the question "' + q.en + '" with (speech recognition): "' + text + '". Grade grammar, vocabulary and relevance (if it does not answer the question, relevance_ok false and score under 50). Reply ONLY JSON: {"relevance_ok":true,"relevance_vi":"","transcript":"' + text.replace(/"/g, "'") + '","grammar":{"corrected":"","notes_vi":[""]},"score":0-100,"comment_en":"short warm comment","summary_vi":"tóm tắt"}' }], 600);
       res = Object.assign({ transcript: text }, g);
     } catch (e) { cur.busy = false; setMic(); return addSys(errMsg(e)); }
   }
@@ -886,7 +926,7 @@ async function testAnswer(blob) {
   T.scores.push(+res.score || 0);
   T.waitNext = true; setMic();
   if ((+res.score || 0) >= 85) Avatar.laugh(2200); else if ((+res.score || 0) >= 70) Avatar.smile(2500);
-  if (res.comment_en) speak(res.comment_en);
+  if (res.comment_en) speak(res.comment_en, { cap: true });
 }
 function renderTestResult(r, pron) {
   const box = el('div', 'fbt');
@@ -894,6 +934,7 @@ function renderTestResult(r, pron) {
   const v = +r.score || 0; c.style.background = v >= 80 ? 'var(--green)' : v >= PASS_SCORE ? 'var(--amber)' : 'var(--red)';
   sc.appendChild(c); const info = el('div');
   info.appendChild(el('b', null, pron ? 'Phát âm ' + (r.pron != null ? Math.round(r.pron) : '–') + ' điểm' : 'Chấm ngữ pháp (không chấm phát âm)'));
+  if (r.relevance_ok === false) info.appendChild(el('div', 'offnote', '⚠️ Chưa đúng ý câu hỏi. ' + (r.relevance_vi || '')));
   if (r.summary_vi) info.appendChild(el('div', 'small', r.summary_vi));
   sc.appendChild(info); box.appendChild(sc);
   const tip = el('div', 'wtip'); tip.style.display = 'none';
