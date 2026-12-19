@@ -2,7 +2,7 @@
    Não: Groq (gpt-oss-120b → qwen3.8-27b → gpt-oss-20b), nghe: Groq Whisper, chấm phát âm: Gemini 4 Hydrogen. */
 (function () {
 'use strict';
-const VERSION = '2026-12-19h';
+const VERSION = '2026-12-19i';
 const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 const WHISPER_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 const GEMINI_MODEL = 'gemini-4-hydrogen';
@@ -204,8 +204,8 @@ function record() {
   return new Promise(async (resolve, reject) => {
     let s;
     try { s = await getStream(); } catch (e) { return reject(new Error('mic')); }
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-    try { await actx.resume(); } catch (e) {}
+    if (actx && actx.state !== 'running') { try { await actx.resume(); } catch (e) {} }
+    if (!actx || actx.state !== 'running') { try { if (actx) actx.close(); } catch (e) {} actx = new (window.AudioContext || window.webkitAudioContext)(); try { await actx.resume(); } catch (e) {} }
     const src = actx.createMediaStreamSource(s);
     const an = actx.createAnalyser(); an.fftSize = 1024; src.connect(an);
     const buf = new Float32Array(an.fftSize);
@@ -213,7 +213,7 @@ function record() {
     const chunks = [];
     try { recorder = mime ? new MediaRecorder(s, { mimeType: mime }) : new MediaRecorder(s); } catch (e) { return reject(new Error('rec')); }
     recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-    let heard = false, lastLoud = 0, noise = 0.01, t0 = performance.now(), done = false, raf;
+    let heard = false, lastLoud = 0, noise = 0.008, nSum = 0, nCnt = 0, peak = 0, t0 = performance.now(), done = false, raf;
     const meter = $('#micMeter');
     const finish = (reason) => {
       if (done) return; done = true; cancelAnimationFrame(raf);
@@ -222,20 +222,22 @@ function record() {
         const type = (recorder.mimeType || mime || 'audio/webm').split(';')[0];
         const blob = new Blob(chunks, { type });
         releaseStream(); stopRec = null;
-        resolve({ blob, heard, reason, ms: performance.now() - t0 });
+        resolve({ blob, heard, reason, peak, ms: performance.now() - t0 });
       };
-      try { recorder.stop(); } catch (e) { releaseStream(); resolve({ blob: new Blob(chunks), heard, reason }); }
+      try { recorder.stop(); } catch (e) { releaseStream(); resolve({ blob: new Blob(chunks), heard, reason, peak }); }
     };
     stopRec = () => finish('tap');
     const loop = () => {
       an.getFloatTimeDomainData(buf);
       let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
       const rms = Math.sqrt(sum / buf.length), now = performance.now(), el = now - t0;
-      if (el < 400) noise = Math.max(noise, rms);
-      const th = Math.max(0.018, noise * 2.2);
+      peak = Math.max(peak, rms);
+      if (el < 300) { nSum += rms; nCnt++; noise = Math.min(0.02, nSum / nCnt); }
+      const th = Math.max(0.012, noise * 2.2);
       if (meter) meter.style.width = Math.min(100, rms * 900) + '%';
       if (rms > th) { if (!heard && el > 150) heard = true; lastLoud = now; }
       if (heard && now - lastLoud > 1800) return finish('silence');
+      if (!heard && peak < 0.002 && el > 7000) return finish('dead'); // bộ đo bị khoá: dừng sớm, vẫn gửi đi nhận dạng
       if (!heard && el > 9000) return finish('nothing');
       if (el > 45000) return finish('max');
       raf = requestAnimationFrame(loop);
@@ -313,6 +315,9 @@ async function geminiJSON(parts) {
   const t = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts || []).map(p => p.text || '').join('');
   return parseJSON(t);
 }
+// Whisper hay tự bịa vài câu khi đoạn ghi im lặng
+const JUNK_RE = /^(thank you( (so much|for watching))?|thanks( for watching)?|you|bye( bye)?|uh+|um+|hmm+|ah+|oh|so|music|\.+|subtitles? by.*|.*amara\.org.*)$/i;
+function junkText(t) { const s = String(t || '').trim().replace(/[.!?,\s]+$/g, '').replace(/^[\s.]+/, ''); return !s || s.length < 2 || JUNK_RE.test(s); }
 async function transcribe(blob) {
   if (!S.groqKey) throw new Error('nokey');
   const ext = /mp4|m4a|aac/.test(blob.type) ? 'mp4' : /ogg/.test(blob.type) ? 'ogg' : /wav/.test(blob.type) ? 'wav' : 'webm';
@@ -681,16 +686,20 @@ async function listen(auto) {
   let r;
   try { r = await record(); } catch (e) { recState = 'idle'; setMic(); if (auto) return; return addSys(errMsg(e)); }
   recState = 'idle';
-  if (!r.heard || r.blob.size < 1500) {
+  const notHeard = () => {
     setMic();
     if (!cur.test && !auto && !cur.autoHinted && cur.hints && cur.hints.length) { cur.autoHinted = true; return showHint(true); }
     return note('🎧 Máy chưa nghe thấy bạn nói. Bấm 🎤 rồi nói to, gần điện thoại hơn nhé.');
-  }
-  if (cur.test) return testAnswer(r.blob);
+  };
+  if (r.blob.size < 1500) return notHeard();
+  if (cur.test && r.heard) return testAnswer(r.blob);
   cur.busy = true; setMic();
   let text = '';
   try { text = await transcribe(r.blob); } catch (e) { cur.busy = false; setMic(); return addSys(errMsg(e)); }
   cur.busy = false;
+  if (!r.heard && junkText(text)) text = '';
+  if (!text && !r.heard) return notHeard();
+  if (cur.test) return testAnswer(r.blob);
   if (!text) { setMic(); return note('🎧 Máy nghe chưa rõ. Bấm 🎤 nói lại, chậm và rõ từng từ nhé.'); }
   userSaid(text);
 }
@@ -853,10 +862,12 @@ async function sayAgain(target, res, btn, box) {
   let r; try { r = await record(); } catch (e) { recState = 'idle'; btn.textContent = '🎙 Nói lại'; btn.classList.remove('rec'); res.textContent = errMsg(e); return; }
   recState = 'idle'; btn.textContent = '🎙 Nói lại'; btn.classList.remove('rec');
   const tries = (+btn.dataset.tries || 0) + 1; btn.dataset.tries = tries;
-  if (!r.heard) { res.innerHTML = ''; res.appendChild(el('div', 'offnote', '🎧 Máy chưa nghe thấy bạn nói (lần ' + tries + '). Bấm 🎙 Nói lại, nói to và gần điện thoại hơn.')); scrollLog(); return; }
+  const notHeardMsg = () => { res.innerHTML = ''; res.appendChild(el('div', 'offnote', '🎧 Máy chưa nghe thấy bạn nói (lần ' + tries + '). Bấm 🎙 Nói lại, nói to và gần điện thoại hơn.')); scrollLog(); };
+  if (r.blob.size < 1500) return notHeardMsg();
   res.textContent = 'Đang nghe lại…';
   let said; try { said = await transcribe(r.blob); } catch (e) { res.textContent = errMsg(e); return; }
   said = String(said || '').trim();
+  if (!r.heard && junkText(said)) return notHeardMsg();
   res.innerHTML = '';
   if (!said) { res.appendChild(el('div', 'offnote', '🎧 Máy nghe chưa rõ (lần ' + tries + '). Bấm 🎙 Nói lại, nói chậm và rõ từng từ.')); scrollLog(); return; }
   res.appendChild(el('div', 'l', '🎧 Lần ' + tries + ', máy nghe được:'));
@@ -887,9 +898,10 @@ async function shadow(target, res, btn) {
   stopSpeak(); recState = 'rec'; btn.textContent = '⏺'; res.textContent = 'Đang nghe…';
   let r; try { r = await record(); } catch (e) { recState = 'idle'; btn.textContent = '🎙'; res.textContent = errMsg(e); return; }
   recState = 'idle'; btn.textContent = '🎙';
-  if (!r.heard) { res.textContent = 'Chưa nghe thấy gì.'; return; }
+  if (r.blob.size < 1500) { res.textContent = 'Chưa nghe thấy gì.'; return; }
   res.textContent = 'Đang so…';
   let said; try { said = await transcribe(r.blob); } catch (e) { res.textContent = errMsg(e); return; }
+  if (!r.heard && junkText(said)) { res.textContent = 'Chưa nghe thấy gì.'; return; }
   const norm = s => s.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(Boolean);
   const a = norm(target), b = norm(said), bs = new Set(b);
   res.innerHTML = '';
