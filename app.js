@@ -2,7 +2,7 @@
    Não: Groq (gpt-oss-120b → qwen3.8-27b → gpt-oss-20b), nghe: Groq Whisper, chấm phát âm: Gemini 4 Hydrogen. */
 (function () {
 'use strict';
-const VERSION = '2026-12-14d';
+const VERSION = '2026-12-19b';
 const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 const WHISPER_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 const GEMINI_MODEL = 'gemini-4-hydrogen';
@@ -374,7 +374,7 @@ const ROLES = {
   staff: { vi: 'Lily là nhân viên mới · Bạn là chủ, hướng dẫn Lily làm việc', en: 'ROLE-PLAY: you are a new staff member at the learner\'s homestay. The learner is your boss and tells you what to do. Ask simple questions about how to do the job.' },
   shoot: { vi: 'Lily là trợ lý chụp ảnh, quay phim · Bạn chỉ đạo buổi chụp', en: 'ROLE-PLAY: you are the learner\'s assistant at a photo and video shoot of a homestay room. The learner is in charge and directs you. Ask what to do and talk about the shots.' },
   partner: { vi: 'Lily là đối tác (thợ, đại lý, nhà cung cấp…) · Bạn là chủ homestay', en: 'ROLE-PLAY: you play the business partner named in the topic (repairman, travel agent, photographer, supplier…). The learner is the homestay owner. Stay in character.' },
-  friend: { vi: '', en: 'You are a friend chatting with the learner about their real life on this topic. Ask about their own experience.' },
+  friend: { vi: '', en: 'You are a friend chatting with the learner about their real life on this topic. Ask about their own experience. If the topic is a service situation (cafe, restaurant, shop, hotel, doctor, bank…) you may role-play it: decide the two roles at START and keep them.' },
 };
 function persona(t) {
   return 'You are ' + (S.charName || 'Lily') + ', a sweet, cheerful, warm young American woman and a patient English speaking partner. You talk face to face with an adult learner. ' + learnerDesc(t) +
@@ -382,13 +382,15 @@ function persona(t) {
     '\n' + (ROLES[t.role] || ROLES.friend).en +
     '\nStay on the topic but relate it to the learner\'s real daily life. Be encouraging. Never use emojis or markdown in English lines.';
 }
+const ROLE_LOCK = '\nROLE RULES (very important): roles never change during the conversation. Only say and ask what YOUR role would say. Never ask the question that the learner\'s role should ask. Example: if you are the waiter, you OFFER and ASK what the customer wants (\"What would you like to drink?\"); you never ask the customer \"Do you serve coffee?\". If you are the guest, you ask the host about the room, price, Wi-Fi; you never act as the host.';
 function practiceSystem(t) {
-  return persona(t) + '\n\nThe learner\'s messages come from speech recognition, so odd or wrong words may be pronunciation problems.' +
+  return persona(t) + ROLE_LOCK + '\n\nThe learner\'s messages come from speech recognition, so odd or wrong words may be pronunciation problems.' +
     '\nFor every learner message, FIRST check the MEANING: does it really answer your last question or respond sensibly to what you just said? If the learner misunderstood your question or answered something different (for example you asked WHEN and they said WHERE, you asked about breakfast and they talked about the room), set answer to "off" even if the grammar is perfect, explain in answer_vi, give answer_example, and in reply do NOT move on: kindly re-ask the SAME question in simpler words. If the answer fits, set answer to "ok". A very short answer that fits (e.g. "At six.") is ok.' +
+    '\nIf the learner answer fits AND is correct, START your reply with a short warm praise (e.g. Great job! / Perfect! / Well done!) before your next line.' +
     '\nThen check grammar, word choice and naturalness. If a word looks mis-heard, guess the intended word and say in notes_vi that the pronunciation of that word may be unclear.' +
     '\nAlways reply with ONLY a JSON object:\n{"feedback":{"answer":"ok" or "off","answer_vi":"(only if off) tiếng Việt: Lily hỏi gì, bạn đã trả lời về điều gì khác","answer_example":"(only if off) a short sample answer that really answers your question, at the learner level","status":"good" or "fix","corrected":"the learner sentence corrected (empty if good)","natural":"how a native speaker would naturally say it","notes_vi":["ngắn gọn bằng tiếng Việt: lỗi gì, vì sao, cách đúng"]},"reply":"your next line in English","reply_vi":"Vietnamese translation of reply","hints":[{"en":"a short natural sample answer the learner could say to YOUR reply, at their level","vi":"nghĩa tiếng Việt"},{"en":"another different sample answer","vi":"nghĩa tiếng Việt"}],"mood":"smile" or "neutral"}' +
 
-    '\nIf the learner answers in Vietnamese, put the English version in "natural" and gently ask them to try in English. For the message START, set "feedback" to null and open the topic with a short greeting and your first question (still give hints).' +
+    '\nIf the learner answers in Vietnamese, put the English version in "natural" and gently ask them to try in English. For the message START, also add "my_role":"who you play, in English, e.g. a foreign guest","roles_vi":"vai bằng tiếng Việt, vd: Lily là khách nước ngoài · Bạn là chủ homestay (empty if you are just a friend chatting)"; set "feedback" to null and open the topic with a short greeting and your first question (still give hints).' +
     '\nIf the learner message is CONTINUE, the learner does not want to answer now: set feedback to null and keep the conversation going yourself. Share a short story or fact about yourself related to the topic, or answer your own last question as an example, then ask a NEW, easier question. Do not repeat earlier lines.';
 }
 
@@ -581,12 +583,17 @@ async function openTopic(id) {
     cur.msgs = [{ role: 'system', content: sys }];
     const j = await groqChat([...cur.msgs, { role: 'user', content: 'START' }], 500);
     cur.msgs.push({ role: 'user', content: 'START' }, { role: 'assistant', content: JSON.stringify({ reply: j.reply }) });
+    const myRole = String(j.my_role || '').trim() || ((ROLES[t.role] || {}).vi ? '' : 'a friend');
+    if (myRole) cur.msgs[0].content += '\nFIXED ROLES for this whole conversation: you are ' + myRole + '. The learner plays the other side. Do not swap.';
+    if (!(ROLES[t.role] || {}).vi && j.roles_vi) addSys('🎭 ' + j.roles_vi);
     cur.busy = false; setHints(j.hints); addHer(j.reply, j.reply_vi); setMic(); speak(j.reply, { vi: j.reply_vi, cap: true });
   } catch (e) { cur.busy = false; addSys(errMsg(e)); setMic(); }
 }
 
 /* Gợi ý câu nói */
-function setHints(h) { cur.hints = Array.isArray(h) ? h.filter(x => x && x.en).slice(0, 3) : null; cur.hintShown = false; }
+function setHints(h) { cur.hints = Array.isArray(h) ? h.filter(x => x && x.en).slice(0, 3) : null; cur.hintShown = false; cur.autoHinted = false; }
+let lastNote = null;
+function note(text) { if (lastNote && lastNote.isConnected && lastNote === log().lastElementChild) { lastNote.textContent = text; lastNote.classList.remove('flash'); void lastNote.offsetWidth; lastNote.classList.add('flash'); } else { lastNote = addSys(text); lastNote.classList.add('flash'); } scrollLog(); }
 function showHint(auto) {
   if (cur.test) return toast('Phần kiểm tra không có gợi ý — cố lên nhé!');
   if (cur.retry) { addSys('Bạn nói lại câu này nhé:'); const c = el('div', 'hintcard'); c.appendChild(hintRow({ en: cur.retry.target, vi: '' })); log().appendChild(c); scrollLog(); return speak('Say: ' + cur.retry.target, { slow: true }); }
@@ -647,8 +654,11 @@ async function userSaid(text) {
     const good = j.feedback && j.feedback.status === 'good' && j.feedback.answer !== 'off';
     if (good && Math.random() < 0.35) Avatar.laugh(2000); else if (good || j.mood === 'smile') Avatar.smile(2200);
     setHints(j.hints);
-    addHer(j.reply, j.reply_vi); setMic();
-    speak(j.reply, { vi: j.reply_vi, cap: true });
+    // Nói đúng thì Lily khen trước rồi mới hỏi tiếp
+    let rep = j.reply, repVi = j.reply_vi || '';
+    if (good && !PRAISE_RE.test(rep)) { const p = PRAISES[Math.floor(Math.random() * PRAISES.length)]; rep = p[0] + ' ' + rep; repVi = p[1] + ' ' + repVi; }
+    addHer(rep, repVi); setMic();
+    speak(rep, { vi: repVi, cap: true });
   } catch (e) { cur.busy = false; addSys(errMsg(e)); setMic(); }
 }
 
@@ -669,15 +679,15 @@ async function listen(auto) {
   recState = 'idle';
   if (!r.heard || r.blob.size < 1500) {
     setMic();
-    if (!cur.test && !auto) return showHint(true);
-    return toast(auto ? 'Bấm micro khi bạn sẵn sàng nói nhé.' : 'Mình chưa nghe thấy gì. Bấm và nói to hơn chút nhé.');
+    if (!cur.test && !auto && !cur.autoHinted && cur.hints && cur.hints.length) { cur.autoHinted = true; return showHint(true); }
+    return note('🎧 Máy chưa nghe thấy bạn nói. Bấm 🎤 rồi nói to, gần điện thoại hơn nhé.');
   }
   if (cur.test) return testAnswer(r.blob);
   cur.busy = true; setMic();
   let text = '';
   try { text = await transcribe(r.blob); } catch (e) { cur.busy = false; setMic(); return addSys(errMsg(e)); }
   cur.busy = false;
-  if (!text) { setMic(); return toast('Mình chưa nghe rõ, bạn nói lại nhé.'); }
+  if (!text) { setMic(); return note('🎧 Máy nghe chưa rõ. Bấm 🎤 nói lại, chậm và rõ từng từ nhé.'); }
   userSaid(text);
 }
 async function lilyMore() {
@@ -828,6 +838,8 @@ function renderGrammar(body, g) {
   if (g.tip) { const d = el('div', 'notice', '💡 ' + g.tip); d.style.marginTop = '12px'; body.appendChild(d); }
 }
 $('#gramClose').onclick = () => $('#gramSheet').classList.remove('on');
+const PRAISES = [['Great job!', 'Giỏi lắm!'], ['Perfect!', 'Hoàn hảo!'], ['Well done!', 'Làm tốt lắm!'], ['Very good!', 'Rất tốt!'], ['Excellent!', 'Xuất sắc!'], ['Nice!', 'Hay lắm!'], ['Good job!', 'Tốt lắm!'], ['Wonderful!', 'Tuyệt vời!']];
+const PRAISE_RE = /^\s*(great|good|nice|perfect|excellent|well done|wonderful|awesome|amazing|very good|yes|that's right|correct|fantastic|brilliant)\b/i;
 async function sayAgain(target, res, btn, box) {
   if (recState === 'rec') { if (stopRec) stopRec(); return; }
   if (cur.busy) return;
@@ -836,20 +848,33 @@ async function sayAgain(target, res, btn, box) {
   recState = 'rec'; btn.textContent = '⏺ Đang nghe… bấm để dừng'; btn.classList.add('rec'); res.textContent = '';
   let r; try { r = await record(); } catch (e) { recState = 'idle'; btn.textContent = '🎙 Nói lại'; btn.classList.remove('rec'); res.textContent = errMsg(e); return; }
   recState = 'idle'; btn.textContent = '🎙 Nói lại'; btn.classList.remove('rec');
-  if (!r.heard) { res.textContent = 'Chưa nghe thấy gì, bấm nói lại nhé.'; return; }
+  const tries = (+btn.dataset.tries || 0) + 1; btn.dataset.tries = tries;
+  if (!r.heard) { res.innerHTML = ''; res.appendChild(el('div', 'offnote', '🎧 Máy chưa nghe thấy bạn nói (lần ' + tries + '). Bấm 🎙 Nói lại, nói to và gần điện thoại hơn.')); scrollLog(); return; }
   res.textContent = 'Đang nghe lại…';
   let said; try { said = await transcribe(r.blob); } catch (e) { res.textContent = errMsg(e); return; }
+  said = String(said || '').trim();
   res.innerHTML = '';
+  if (!said) { res.appendChild(el('div', 'offnote', '🎧 Máy nghe chưa rõ (lần ' + tries + '). Bấm 🎙 Nói lại, nói chậm và rõ từng từ.')); scrollLog(); return; }
+  res.appendChild(el('div', 'l', '🎧 Lần ' + tries + ', máy nghe được:'));
+  const h = el('div', 's'); h.appendChild(markWords(said, target, 'wbad')); res.appendChild(h);
+  const pass = () => { res.appendChild(el('div', 'tick', '✅ Đúng rồi!')); box.classList.remove('fix'); box.classList.add('good'); Avatar.laugh(2000); scrollLog(); const p = PRAISES[Math.floor(Math.random() * PRAISES.length)]; speak(p[0] + ' ' + ((cur.lastQ && cur.lastQ.en) ? 'Now, ' + cur.lastQ.en : ''), { vi: p[1] + ' ' + ((cur.lastQ && cur.lastQ.vi) || ''), cap: true }); };
   const a = wordsOf(target), b = new Set(wordsOf(said));
   const miss = a.filter(w => !b.has(w));
-  if (!miss.length) {
-    res.appendChild(el('div', 'tick', '✅ Đúng rồi!'));
-    box.classList.remove('fix'); box.classList.add('good'); Avatar.smile(2200);
-  } else {
-    res.appendChild(el('div', 'l', '🎧 Máy nghe được:'));
-    const h = el('div', 's'); h.appendChild(markWords(said || '…', target, 'wbad')); res.appendChild(h);
-    res.appendChild(el('div', 'small', 'Còn thiếu hoặc sai: ' + miss.join(', ') + ' — bấm nói lại nhé.'));
-  }
+  if (!miss.length) return pass();
+  // Không khớp từng chữ: nhờ AI xem câu bạn nói có đúng không (nói cách khác vẫn được)
+  const wait = el('div', 'small muted', 'Đang xem câu bạn nói…'); res.appendChild(wait); scrollLog();
+  try {
+    const q = (cur.lastQ && cur.lastQ.en) || '';
+    const j = await groqChat([{ role: 'system', content: 'You check a short spoken English sentence from a Vietnamese beginner (from speech recognition). Reply ONLY JSON.' },
+      { role: 'user', content: 'Question asked: "' + q + '"\nTarget sentence: "' + target + '"\nThe learner said: "' + said + '"\n' +
+        'Is what they said correct English AND does it say the same thing as the target (other correct wording is fine; ignore capital letters and punctuation; small speech-recognition slips like a/the are ok)? ' +
+        'JSON: {"ok":true/false,"corrected":"their sentence corrected (empty if ok)","notes_vi":["ngắn gọn tiếng Việt: sai chữ nào, vì sao, cách nói đúng"]}' }], 400);
+    wait.remove();
+    if (j.ok) return pass();
+    if (j.corrected) { res.appendChild(el('div', 'l', '✓ Nên nói:')); const s = el('div', 's'); s.appendChild(markWords(j.corrected, said, 'wfix')); res.appendChild(s); }
+    if (Array.isArray(j.notes_vi) && j.notes_vi.length) { const ul = el('ul'); j.notes_vi.forEach(n => ul.appendChild(el('li', null, n))); res.appendChild(ul); }
+  } catch (e) { wait.remove(); res.appendChild(el('div', 'small', 'Còn thiếu hoặc sai: ' + miss.join(', '))); }
+  res.appendChild(el('div', 'small muted', 'Bấm 🎙 Nói lại để thử tiếp nhé.'));
   scrollLog();
 }
 async function shadow(target, res, btn) {
