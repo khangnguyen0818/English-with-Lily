@@ -2,7 +2,7 @@
    Não: Groq (gpt-oss-120b → qwen3.8-27b → gpt-oss-20b), nghe: Groq Whisper, chấm phát âm: Gemini 4 Hydrogen. */
 (function () {
 'use strict';
-const VERSION = '2026-12-19d';
+const VERSION = '2026-12-19g';
 const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 const WHISPER_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 const GEMINI_MODEL = 'gemini-4-hydrogen';
@@ -60,7 +60,7 @@ const stages = [];
 function buildStage(host) {
   const face = el('div', 'face');
   const imgs = {};
-  for (const k in FRAMES) { const i = new Image(); i.src = 'nhan-vat/' + FRAMES[k] + '.webp?v=ezzy1'; i.alt = ''; i.draggable = false; i.onerror = () => { delete imgs[k]; i.remove(); }; face.appendChild(i); imgs[k] = i; }
+  for (const k in FRAMES) { const i = new Image(); i.src = 'nhan-vat/' + FRAMES[k] + '.jpg?v=ezzy4'; i.alt = ''; i.draggable = false; i.onerror = () => { delete imgs[k]; i.remove(); }; face.appendChild(i); imgs[k] = i; }
   host.appendChild(face);
   const tag = el('div', 'tag'); tag.innerHTML = '<b></b>'; host.appendChild(tag);
   const st = { host, imgs, tag, cur: null };
