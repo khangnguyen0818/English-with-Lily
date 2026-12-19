@@ -6,12 +6,12 @@
 <meta name="theme-color" content="#f6eee4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="English with Lily">
+<meta name="apple-mobile-web-app-title" content="Ezzy English">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-180.png?v=lily2">
-<link rel="icon" type="image/png" href="icon-180.png?v=lily2">
-<title>English with Lily</title>
+<link rel="apple-touch-icon" href="icon-180.png?v=ezzy1">
+<link rel="icon" type="image/png" href="icon-180.png?v=ezzy1">
+<title>Ezzy English</title>
 <style>
 :root{--bg:#f6eee4;--card:#fffaf4;--ink:#3b2f2a;--muted:#8a7a70;--pink:#e77f8f;--pink2:#fbe1e4;--green:#3f9b6b;--green2:#def3e6;--red:#d64545;--red2:#fde3e3;--line:#eadccd;--amber:#b7791f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -31,9 +31,9 @@ header.bar .sub{font-size:12px;color:var(--muted);font-weight:400;display:block}
 .pill.g{background:var(--green2);color:#24704a}
 
 /* Nhân vật */
-.stage{position:relative;margin:0 auto;aspect-ratio:1507/1790;overflow:hidden;border-radius:26px;box-shadow:0 8px 28px rgba(120,80,50,.18);background:#efe3d4;flex:none}
+.stage{position:relative;margin:0 auto;aspect-ratio:1507/1790;overflow:hidden;border-radius:26px;box-shadow:0 8px 28px rgba(120,80,50,.18);background:#3aa3db;flex:none}
 .stage .face{position:absolute;inset:0;transform-origin:50% 100%;animation:breathe 4.6s ease-in-out infinite}
-.stage img{position:absolute;top:0;left:0;width:100%;height:auto;opacity:0;pointer-events:none;user-select:none;-webkit-user-select:none}
+.stage img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;object-position:50% 0;opacity:0;pointer-events:none;user-select:none;-webkit-user-select:none}
 .stage img.on{opacity:1}
 @keyframes breathe{0%,100%{transform:scale(1) translateY(0)}50%{transform:scale(1.012) translateY(-0.5%)}}
 .stage .tag{position:absolute;left:10px;bottom:10px;background:rgba(255,250,244,.85);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:4px 10px;border-radius:99px;font-size:13px}
@@ -204,7 +204,7 @@ details.help summary{font-weight:600;cursor:pointer}
 
   <!-- TRANG CHỦ -->
   <section class="screen on" id="home">
-    <header class="bar"><h1>English with Lily</h1><button class="ibtn" data-go="settings" aria-label="Cài đặt">⚙️</button></header>
+    <header class="bar"><h1>Ezzy English</h1><button class="ibtn" data-go="settings" aria-label="Cài đặt">⚙️</button></header>
     <div class="scroll">
       <div class="home-top">
         <div class="stage" data-stage></div>
@@ -240,7 +240,7 @@ details.help summary{font-weight:600;cursor:pointer}
     </div>
     <div class="log" id="log"></div>
     <div class="typebox" id="typebox"><input id="typeIn" placeholder="Gõ câu tiếng Anh…" enterkeyhint="send" autocomplete="off"><button class="btn sm" id="typeSend">Gửi</button></div>
-    <div class="quick" id="quick"><button id="btnMore">▶ Lily nói tiếp</button></div>
+    <div class="quick" id="quick"><button id="btnMore">▶ <span class="cn">Ezzy</span> nói tiếp</button></div>
     <div class="controls">
       <button class="side" id="btnType" aria-label="Gõ chữ">⌨️</button>
       <button class="mic" id="mic"><span id="micIcon">🎤</span><span id="micTxt">Bấm để nói</span></button>
@@ -270,7 +270,7 @@ details.help summary{font-weight:600;cursor:pointer}
         <div class="row" style="margin-top:10px"><button class="btn sm alt" id="testKeys">Kiểm tra key</button><span class="small" id="keyStatus"></span></div>
       </div>
       <div class="card">
-        <b>Mức nói của Lily</b>
+        <b>Mức nói của <span class="cn">Ezzy</span></b>
         <select class="f-in" id="sEasy" style="margin-top:8px">
           <option value="basic">Rất cơ bản — câu siêu ngắn, từ dễ, nói chậm</option>
           <option value="easy">Dễ — câu ngắn, đơn giản</option>
@@ -281,7 +281,7 @@ details.help summary{font-weight:600;cursor:pointer}
       <div class="card">
         <b>Nhân vật và giọng nói</b>
         <label class="f" for="sChar">Tên nhân vật</label>
-        <input class="f-in" id="sChar" placeholder="Lily">
+        <input class="f-in" id="sChar" placeholder="Ezzy">
         <label class="f" for="sVoice">Giọng</label>
         <select class="f-in" id="sVoice"></select>
         <label class="f" for="sPitch">Tông giọng: <span id="pitchV"></span></label>
@@ -301,7 +301,7 @@ details.help summary{font-weight:600;cursor:pointer}
         <select class="f-in" id="sRole"><option value="father">Bố</option><option value="mother">Mẹ</option></select>
         <label class="f" for="sSpouse">Tên vợ / chồng</label>
         <input class="f-in" id="sSpouse" placeholder="Gõ có dấu, ví dụ: Hương">
-        <p class="small muted" style="margin:4px 0 0">Tên tiếng Việt gõ <b>có dấu</b>. Lily sẽ đọc tên bằng giọng Việt của máy (giọng Linh trên iPhone) cho đúng.</p>
+        <p class="small muted" style="margin:4px 0 0">Tên tiếng Việt gõ <b>có dấu</b>. <span class="cn">Ezzy</span> sẽ đọc tên bằng giọng Việt của máy (giọng Linh trên iPhone) cho đúng.</p>
         <label class="f">Các con (tên, trai/gái, tuổi hiện tại)</label>
         <div id="kids"></div>
         <button class="btn sm alt" id="addKid">+ Thêm con</button>
@@ -329,7 +329,7 @@ details.help summary{font-weight:600;cursor:pointer}
 
   <div class="toast" id="toast"></div>
 </div>
-<script src="topics.js?v=20261219b"></script>
-<script src="app.js?v=20261219b"></script>
+<script src="topics.js?v=20261219d"></script>
+<script src="app.js?v=20261219d"></script>
 </body>
 </html>

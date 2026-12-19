@@ -487,7 +487,7 @@ window.LEVELS = [
 
 // ===== Chủ đề trọng tâm: công việc (du lịch, homestay, decor, chụp/quay phòng) và gia đình =====
 // Hiện TRƯỚC các cấp cũ. Mã chủ đề: f<số nhóm>-<số thứ tự>. Thêm chủ đề mới thì nối vào CUỐI nhóm để không đổi mã.
-// lv = độ khó (1–8). role = Lily đóng vai gì (xem ROLES trong app.js).
+// lv = độ khó (1–8). role = nhân vật đóng vai gì (xem ROLES trong app.js).
 window.FOCUS = [
 { name: "Đón khách, nhận phòng", en: "Welcoming guests and check-in", lv: 1, role: "guest", items: [
 "Chào khách mới đến|Greeting a new guest",
